@@ -41,8 +41,10 @@ fi
 [ -f "$UF2" ] || { echo "ERROR: $UF2 not found" >&2; exit 1; }
 
 find_uf2_drive() {
-  local d
-  for d in /[a-z]; do
+  local letter d
+  for letter in {a..z}; do
+    d="$(cygpath -u "${letter}:/")" || continue
+    d="${d%/}"
     [ -f "$d/INFO_UF2.TXT" ] && { echo "$d"; return 0; }
   done
   return 1
