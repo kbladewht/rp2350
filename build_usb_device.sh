@@ -8,9 +8,9 @@ if [ "$#" -eq 1 ] && { [ "$1" = "-h" ] || [ "$1" = "--help" ]; }; then
 fi
 
 "$ROOT/build.sh" \
-  --src "$ROOT/tests/usb_device" \
+  --src "$ROOT/pico_2350_qmk" \
   --target usb_device \
-  --build-dir usb_device_test \
+  --build-dir qmk_pico \
   "$@"
 
 UF2="$ROOT/out/usb_device-pico2.uf2"

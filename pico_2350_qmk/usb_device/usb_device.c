@@ -77,7 +77,7 @@ static_assert(sizeof(desc_device) == 18, "device desc size error");
 const char *string_descriptors_base[] = {
     [0] = (const char[]){0x09, 0x04},
     [1] = "Pico PIO USB",
-    [2] = "Pico PIO USB Device",
+    [2] = "qmk_pico",
     [3] = "123456",
 };
 static string_descriptor_t str_desc[4];
