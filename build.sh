@@ -91,35 +91,37 @@ while [ $# -gt 0 ]; do
 done
 
 # ---- 解析目标 ----
-case "$TARGET" in
-  usb_device|host_hid_to_device_cdc)
-    SRC="$ROOT/waveshare/RP2350-USB-A/RP2350-USB-A/examples"
-    BUILD_TARGET="$TARGET"
-    ;;
-  pio-usb|all)
-    SRC="$ROOT/waveshare/RP2350-USB-A/RP2350-USB-A/examples"
-    BUILD_TARGET="all"
-    ;;
-  rgb|ws2812)
-    SRC="$ROOT/waveshare/RP2350-USB-A-RGB/RP2350-USB-A-RGB/C"
-    BUILD_TARGET="RP2350_WS2812B_Test"
-    ;;
-  *)
-    if [ -n "$CUSTOM_SRC" ]; then
-      SRC="$CUSTOM_SRC"
-      BUILD_TARGET="${CUSTOM_TARGET:-$TARGET}"
-    elif [ -d "$ROOT/pico-examples/$TARGET" ]; then
-      SRC="$ROOT/pico-examples/$TARGET"
+if [ -n "$CUSTOM_SRC" ]; then
+  SRC="$CUSTOM_SRC"
+  BUILD_TARGET="${CUSTOM_TARGET:-$(basename "$TARGET")}"
+else
+  case "$TARGET" in
+    usb_device|host_hid_to_device_cdc)
+      SRC="$ROOT/waveshare/RP2350-USB-A/RP2350-USB-A/examples"
       BUILD_TARGET="$TARGET"
-    elif [ -d "$TARGET" ]; then
-      SRC="$TARGET"
-      BUILD_TARGET="${CUSTOM_TARGET:-$(basename "$TARGET")}"
-    else
-      echo "ERROR: unknown target '$TARGET', run ./build.sh --list" >&2
-      exit 2
-    fi
-    ;;
-esac
+      ;;
+    pio-usb|all)
+      SRC="$ROOT/waveshare/RP2350-USB-A/RP2350-USB-A/examples"
+      BUILD_TARGET="all"
+      ;;
+    rgb|ws2812)
+      SRC="$ROOT/waveshare/RP2350-USB-A-RGB/RP2350-USB-A-RGB/C"
+      BUILD_TARGET="RP2350_WS2812B_Test"
+      ;;
+    *)
+      if [ -d "$ROOT/pico-examples/$TARGET" ]; then
+        SRC="$ROOT/pico-examples/$TARGET"
+        BUILD_TARGET="$TARGET"
+      elif [ -d "$TARGET" ]; then
+        SRC="$TARGET"
+        BUILD_TARGET="${CUSTOM_TARGET:-$(basename "$TARGET")}"
+      else
+        echo "ERROR: unknown target '$TARGET', run ./build.sh --list" >&2
+        exit 2
+      fi
+      ;;
+  esac
+fi
 
 [ -f "$SRC/CMakeLists.txt" ] || { echo "ERROR: no CMakeLists.txt in $SRC" >&2; exit 1; }
 [ -f "$SDK/pico_sdk_init.cmake" ] || { echo "ERROR: pico-sdk not found at $SDK" >&2; exit 1; }
@@ -198,8 +200,12 @@ CMAKE_ARGS=(
   "-DPICO_SDK_PATH=$(to_win "$SDK")"
   "-DPICO_TOOLCHAIN_PATH=$(to_win "$TC")"
   "-DPICO_BOARD=$BOARD"
+  "-DFETCHCONTENT_UPDATES_DISCONNECTED=ON"
 )
 [ -d "$PIOASM" ] && CMAKE_ARGS+=("-Dpioasm_DIR=$(to_win "$PIOASM")")
+# 复用已下载的 picotool，避免每次都联网 fetch
+PICOTOOL_DEPS="$ROOT/build/usb_device/_deps"
+[ -d "$PICOTOOL_DEPS/picotool" ] && CMAKE_ARGS+=("-DPICOTOOL_FETCH_FROM_GIT_PATH=$(to_win "$PICOTOOL_DEPS")")
 
 echo "==> Source: $SRC"
 echo "==> Target: $BUILD_TARGET  Board: $BOARD  Toolchain: $TC"
