@@ -86,7 +86,7 @@ void core1_main() {
     tuh_task(); // tinyusb host task
 
     uint32_t const now_ms = to_ms_since_boot(get_absolute_time());
-    if (tud_cdc_connected() && now_ms - last_heartbeat_ms >= 2000) {
+    if (tud_cdc_n_ready(0) && now_ms - last_heartbeat_ms >= 2000) {
       last_heartbeat_ms = now_ms;
       tud_cdc_write_str("[heartbeat] device alive\r\n");
       tud_cdc_write_flush();

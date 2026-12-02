@@ -88,13 +88,13 @@ resolve_port() {
 
 capture_serial() {
   local port="$1" secs="$2"
-  powershell.exe -NoProfile -Command "\$s=New-Object System.IO.Ports.SerialPort('$port',115200); \$s.ReadTimeout=200; \$s.Open(); \$end=(Get-Date).AddSeconds($secs); while((Get-Date) -lt \$end){ if(\$s.BytesToRead -gt 0){ Write-Host -NoNewline \$s.ReadExisting() }; Start-Sleep -Milliseconds 50 }; \$s.Close()" | tr -d '\r'
+  powershell.exe -NoProfile -Command "\$s=New-Object System.IO.Ports.SerialPort('$port',115200); \$s.ReadTimeout=200; \$s.DtrEnable=\$true; \$s.Open(); \$end=(Get-Date).AddSeconds($secs); while((Get-Date) -lt \$end){ if(\$s.BytesToRead -gt 0){ Write-Host -NoNewline \$s.ReadExisting() }; Start-Sleep -Milliseconds 50 }; \$s.Close()" | tr -d '\r'
 }
 
 monitor_serial() {
   local port="$1"
   echo "==> Monitoring $port @115200, Ctrl+C to exit"
-  powershell.exe -NoProfile -Command "\$s=New-Object System.IO.Ports.SerialPort('$port',115200); \$s.ReadTimeout=200; \$s.Open(); while(\$true){ if(\$s.BytesToRead -gt 0){ Write-Host -NoNewline \$s.ReadExisting() }; Start-Sleep -Milliseconds 50 }"
+  powershell.exe -NoProfile -Command "\$s=New-Object System.IO.Ports.SerialPort('$port',115200); \$s.ReadTimeout=200; \$s.DtrEnable=\$true; \$s.Open(); while(\$true){ if(\$s.BytesToRead -gt 0){ Write-Host -NoNewline \$s.ReadExisting() }; Start-Sleep -Milliseconds 50 }"
 }
 
 # ---- 编译并烧录 ----
