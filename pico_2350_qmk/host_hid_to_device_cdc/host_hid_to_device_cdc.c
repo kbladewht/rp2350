@@ -120,6 +120,29 @@ int main(void) {
   return 0;
 }
 
+uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id,
+                               hid_report_type_t report_type, uint8_t* buffer,
+                               uint16_t reqlen)
+{
+  (void) instance;
+  (void) report_id;
+  (void) report_type;
+  (void) buffer;
+  (void) reqlen;
+  return 0;
+}
+
+void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id,
+                           hid_report_type_t report_type, uint8_t const* buffer,
+                           uint16_t bufsize)
+{
+  (void) instance;
+  (void) report_id;
+  (void) report_type;
+  (void) buffer;
+  (void) bufsize;
+}
+
 //--------------------------------------------------------------------+
 // Device CDC
 //--------------------------------------------------------------------+
@@ -201,6 +224,12 @@ void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
   int count = sprintf(tempbuf, "[%u] HID Interface%u is unmounted\r\n", dev_addr, instance);
   tud_cdc_write(tempbuf, count);
   tud_cdc_write_flush();
+
+  if (tuh_hid_interface_protocol(dev_addr, instance) == HID_ITF_PROTOCOL_KEYBOARD &&
+      tud_hid_n_ready(0)) {
+    static uint8_t const released_keys[6] = { 0 };
+    (void) tud_hid_n_keyboard_report(0, 0, 0, released_keys);
+  }
 }
 
 // look up new key in previous keys
@@ -219,6 +248,10 @@ static inline bool find_key_in_report(hid_keyboard_report_t const *report, uint8
 static void process_kbd_report(uint8_t dev_addr, hid_keyboard_report_t const *report)
 {
   (void) dev_addr;
+  if (tud_hid_n_ready(0)) {
+    (void) tud_hid_n_keyboard_report(0, 0, report->modifier, report->keycode);
+  }
+
   static hid_keyboard_report_t prev_report = { 0, 0, {0} }; // previous report to check key released
   bool flush = false;
 
@@ -278,13 +311,14 @@ static void process_mouse_report(uint8_t dev_addr, hid_mouse_report_t const * re
 // Invoked when received report from device via interrupt endpoint
 void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance, uint8_t const* report, uint16_t len)
 {
-  (void) len;
   uint8_t const itf_protocol = tuh_hid_interface_protocol(dev_addr, instance);
 
   switch(itf_protocol)
   {
     case HID_ITF_PROTOCOL_KEYBOARD:
-      process_kbd_report(dev_addr, (hid_keyboard_report_t const*) report );
+      if (len >= sizeof(hid_keyboard_report_t)) {
+        process_kbd_report(dev_addr, (hid_keyboard_report_t const*) report);
+      }
     break;
 
     case HID_ITF_PROTOCOL_MOUSE:
