@@ -65,7 +65,7 @@ flash_uf2() {
 
 # ---- 串口 ----
 list_ports() {
-  powershell.exe -NoProfile -Command 'Get-PnpDevice -Class Ports -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "OK" } | ForEach-Object { $id = $_.InstanceId; $name = $_.FriendlyName; if ($id -match "VID_2E8A" -or $name -match "Pico|RP2350|USB Serial Device") { if ($name -match "(COM[0-9]+)") { $Matches[1] } } }' | tr -d '\r' | sort -u
+  powershell.exe -NoProfile -Command 'Get-PnpDevice -Class Ports -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "OK" } | ForEach-Object { $id = $_.InstanceId; $name = $_.FriendlyName; if ($id -match "VID_2E8A|VID_CAFE" -or $name -match "Pico|RP2350|USB Serial Device|qmk_pico|TinyUSB") { if ($name -match "(COM[0-9]+)") { $Matches[1] } } }' | tr -d '\r' | sort -u
 }
 
 resolve_port() {
@@ -100,14 +100,14 @@ monitor_serial() {
 
 # ---- 编译并烧录 ----
 build_and_flash() {
-  local src="" target="" name="" file
+  local src="" target="" name="" file build_dir=""
   case "$1" in
     serial)
       src="$ROOT/pico-examples"; target="hello_usb"; name="hello_usb" ;;
     device)
       name="usb_device" ;;
     host)
-      src="$ROOT/waveshare/RP2350-USB-A/RP2350-USB-A/examples"; target="host_hid_to_device_cdc"; name="host_hid_to_device_cdc" ;;
+      src="$ROOT/pico_2350_qmk"; target="host_hid_to_device_cdc"; name="host_hid_to_device_cdc"; build_dir="qmk_pico_host" ;;
     custom)
       name="$TARGET_OPT"; target="$TARGET_OPT" ;;
   esac
@@ -118,7 +118,7 @@ build_and_flash() {
     if [ "$1" = "device" ]; then
       "$BUILD_USB_DEVICE"
     else
-      "$BUILD_SH" --src "$src" --target "$target" --build-dir "$name"
+      "$BUILD_SH" --src "$src" --target "$target" --build-dir "${build_dir:-$name}"
     fi
     file="$OUT/${name}-pico2.uf2"
   fi
@@ -160,6 +160,7 @@ EOF
     cat <<'EOF'
 ==> PIO-USB host mode flashed.
     Connect a USB mouse/keyboard to the board USB-A port (PIO USB), then use the device.
+    HID reports are printed on the native USB CDC serial port; use --monitor to view them.
     For low-speed devices or hot-plug issues, R13 on the board may need to be removed.
 EOF
     [ "$MONITOR" -eq 1 ] && monitor_serial "$PORT"
