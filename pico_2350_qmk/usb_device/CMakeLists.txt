@@ -2,6 +2,7 @@ set(target_name usb_device)
 add_executable(${target_name})
 
 pico_enable_stdio_usb(${target_name} 1) 
+target_compile_definitions(${target_name} PRIVATE USBD_PRODUCT=\"qmk_pico\")
 
 target_sources(${target_name} PRIVATE
   usb_device.c
