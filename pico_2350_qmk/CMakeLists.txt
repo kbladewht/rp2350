@@ -15,4 +15,3 @@ set(PICO_PIO_USB_DIR "${CMAKE_CURRENT_LIST_DIR}/../waveshare/RP2350-USB-A/RP2350
 add_subdirectory("${PICO_PIO_USB_DIR}" pico_pio_usb)
 
 add_subdirectory(usb_device)
-add_subdirectory(host_hid_to_device_cdc)

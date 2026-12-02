@@ -1,17 +1,27 @@
 set(target_name usb_device)
 add_executable(${target_name})
 
-pico_enable_stdio_usb(${target_name} 1) 
-target_compile_definitions(${target_name} PRIVATE USBD_PRODUCT=\"qmk_pico\")
+set(host_source_dir "${CMAKE_CURRENT_LIST_DIR}/../host_hid_to_device_cdc")
+set(pio_usb_dcd "${PICO_TINYUSB_PATH}/src/portable/raspberrypi/pio_usb/dcd_pio_usb.c")
+set(pio_usb_hcd "${PICO_TINYUSB_PATH}/src/portable/raspberrypi/pio_usb/hcd_pio_usb.c")
 
 target_sources(${target_name} PRIVATE
-  usb_device.c
+  "${host_source_dir}/host_hid_to_device_cdc.c"
+  "${host_source_dir}/usb_descriptors.c"
+  "${host_source_dir}/pio_usb_host_compat.c"
+  "${pio_usb_dcd}"
+  "${pio_usb_hcd}"
 )
 
-# print memory usage, enable all warnings
+set_source_files_properties("${pio_usb_hcd}" PROPERTIES
+  COMPILE_OPTIONS "-include;${host_source_dir}/pio_usb_host_compat.h"
+)
+
+target_compile_definitions(${target_name} PRIVATE PIO_USB_USE_TINYUSB)
+target_include_directories(${target_name} PRIVATE "${host_source_dir}")
+target_link_libraries(${target_name} PRIVATE pico_stdlib pico_pio_usb tinyusb_device tinyusb_host)
+
 target_link_options(${target_name} PRIVATE -Xlinker --print-memory-usage)
 target_compile_options(${target_name} PRIVATE -Wall -Wextra)
-
-target_link_libraries(${target_name} PRIVATE pico_stdlib pico_multicore pico_pio_usb)
 pico_add_extra_outputs(${target_name})
 

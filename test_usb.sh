@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# RP2350-USB-A USB 测试：烧录 + 串口验证 / PIO-USB 设备 / PIO-USB 主机
+# RP2350-USB-A USB 测试：烧录 + 串口验证 / USB CDC / PIO-USB 主机
 # 在 MSYS2 UCRT64 中运行： ./test_usb.sh [mode] [options]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 BUILD_SH="$ROOT/build.sh"
-BUILD_USB_DEVICE="$ROOT/build_usb_device.sh"
 OUT="$ROOT/out"
 
 MODE="serial"
@@ -22,8 +21,8 @@ Usage: ./test_usb.sh [mode] [options]
 
 Modes (default: serial):
   serial    Test native USB CDC: flash hello_usb, PASS if "Hello, world!" is received
-  device    Test PIO-USB device: flash usb_device, host cursor moves every 0.5s
-  host      Test PIO-USB host: flash host_hid_to_device_cdc, print HID reports
+  device    Flash the combined firmware and verify the native CDC device
+  host      Flash the combined firmware and print PIO-USB HID reports
   monitor   Open the serial monitor only
   flash     Flash only, use with --uf2 or --target
 
@@ -104,10 +103,8 @@ build_and_flash() {
   case "$1" in
     serial)
       src="$ROOT/pico-examples"; target="hello_usb"; name="hello_usb" ;;
-    device)
-      name="usb_device" ;;
-    host)
-      src="$ROOT/pico_2350_qmk"; target="host_hid_to_device_cdc"; name="host_hid_to_device_cdc"; build_dir="qmk_pico_host" ;;
+    device|host)
+      src="$ROOT/pico_2350_qmk"; target="usb_device"; name="usb_device"; build_dir="qmk_pico" ;;
     custom)
       name="$TARGET_OPT"; target="$TARGET_OPT" ;;
   esac
@@ -115,11 +112,7 @@ build_and_flash() {
   if [ "$NO_BUILD" -eq 1 ]; then
     file="$OUT/${name}-pico2.uf2"
   else
-    if [ "$1" = "device" ]; then
-      "$BUILD_USB_DEVICE"
-    else
-      "$BUILD_SH" --src "$src" --target "$target" --build-dir "${build_dir:-$name}"
-    fi
+    "$BUILD_SH" --src "$src" --target "$target" --build-dir "${build_dir:-$name}"
     file="$OUT/${name}-pico2.uf2"
   fi
   [ -f "$file" ] || { echo "ERROR: $file not found" >&2; return 1; }
@@ -148,9 +141,9 @@ case "$MODE" in
   device)
     if [ -n "$UF2" ]; then flash_uf2 "$UF2"; else build_and_flash device; fi
     cat <<'EOF'
-==> PIO-USB device mode flashed.
-    Connect the board USB-A port (PIO USB) to a PC; the cursor should move every 0.5s.
-    The native USB port is only used for stdio in this test.
+==> Combined USB firmware flashed.
+    The native USB port appears as the qmk_pico CDC device.
+    The PIO-USB port is configured as a HID host; use host mode to monitor reports.
 EOF
     [ "$MONITOR" -eq 1 ] && monitor_serial "$(resolve_port)"
     ;;
