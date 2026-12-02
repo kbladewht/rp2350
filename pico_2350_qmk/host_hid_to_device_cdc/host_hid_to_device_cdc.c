@@ -127,13 +127,33 @@ int main(void) {
 // Invoked when CDC interface received data from host
 void tud_cdc_rx_cb(uint8_t itf)
 {
-  (void) itf;
+  static char command[8];
+  static size_t command_length = 0;
+  static bool command_overflow = false;
 
   char buf[64];
   uint32_t count = tud_cdc_read(buf, sizeof(buf));
 
-  // TODO control LED on keyboard of host stack
-  (void) count;
+  if (itf != 0) return;
+
+  for (uint32_t i = 0; i < count; i++) {
+    char const ch = buf[i];
+    if (ch == '\r' || ch == '\n') {
+      if (!command_overflow && command_length == 3 &&
+          memcmp(command, "dfu", 3) == 0) {
+        reset_usb_boot(0, 0);
+      }
+      command_length = 0;
+      command_overflow = false;
+    } else if (!command_overflow) {
+      if (command_length < sizeof(command)) {
+        command[command_length++] = ch;
+      } else {
+        command_length = 0;
+        command_overflow = true;
+      }
+    }
+  }
 }
 
 //--------------------------------------------------------------------+

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # RP2350-USB-A USB 测试：烧录 + 串口验证 / USB CDC / PIO-USB 主机
-# 在 MSYS2 UCRT64 中运行： ./test_usb.sh [mode] [options]
+# 在 MSYS2 UCRT64 中运行： ./common.sh [mode] [options]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -17,12 +17,13 @@ TARGET_OPT=""
 
 usage() {
   cat <<'EOF'
-Usage: ./test_usb.sh [mode] [options]
+Usage: ./common.sh [mode] [options]
 
 Modes (default: serial):
   serial    Test native USB CDC: flash hello_usb, PASS if "Hello, world!" is received
   device    Flash the combined firmware (native CDC device + PIO-USB host)
   host      Flash the combined firmware and print PIO-USB HID reports
+  dfu       Send the CDC command to enter RP2350 BOOTSEL
   monitor   Open the serial monitor only
   flash     Flash only, use with --uf2 or --target
 
@@ -36,16 +37,17 @@ Options:
   -h, --help       show this help
 
 Examples:
-  ./test_usb.sh serial
-  ./test_usb.sh host --monitor
-  ./test_usb.sh device --no-build
-  ./test_usb.sh monitor --port COM12
+  ./common.sh serial
+  ./common.sh host --monitor
+  ./common.sh dfu --port COM131
+  ./common.sh device --no-build
+  ./common.sh monitor --port COM12
 EOF
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    serial|device|host|monitor|flash) MODE="$1"; shift ;;
+    serial|device|host|dfu|monitor|flash) MODE="$1"; shift ;;
     --port) PORT="$2"; shift 2 ;;
     --timeout) TIMEOUT="$2"; shift 2 ;;
     --target) TARGET_OPT="$2"; shift 2 ;;
@@ -95,6 +97,13 @@ monitor_serial() {
   local port="$1"
   echo "==> Monitoring $port @115200, Ctrl+C to exit"
   powershell.exe -NoProfile -Command "\$s=New-Object System.IO.Ports.SerialPort('$port',115200); \$s.ReadTimeout=200; \$s.DtrEnable=\$true; \$s.Open(); while(\$true){ if(\$s.BytesToRead -gt 0){ Write-Host -NoNewline \$s.ReadExisting() }; Start-Sleep -Milliseconds 50 }"
+}
+
+request_dfu() {
+  local port="$1"
+  echo "==> Sending dfu command to $port"
+  powershell.exe -NoProfile -Command "\$ErrorActionPreference='Stop'; \$s=New-Object System.IO.Ports.SerialPort('$port',115200); \$s.DtrEnable=\$true; \$s.Open(); \$s.WriteLine('dfu'); Start-Sleep -Milliseconds 100; \$s.Close()"
+  echo "==> Command sent; the board should reappear as an RP2350 UF2 drive"
 }
 
 # ---- 编译并烧录 ----
@@ -158,6 +167,10 @@ EOF
 EOF
     [ "$MONITOR" -eq 1 ] && monitor_serial "$PORT"
     ;;
+  dfu)
+PORT="$(resolve_port)"
+request_dfu "$PORT"
+;;
   monitor)
     monitor_serial "$(resolve_port)"
     ;;
