@@ -7,6 +7,7 @@
 
 typedef struct {
   bool mounted;
+  bool is_joystick;
   uint32_t last_report_log_ms;
 } joystick_interface_t;
 
@@ -37,7 +38,12 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
   }
 
   joystick_interfaces[instance] = (joystick_interface_t) { 0 };
+  joystick_interfaces[instance].mounted = true;
   if (!desc_report || !desc_len) {
+    char const* const message =
+      "[HID] Report descriptor unavailable; raw reports will be logged\r\n";
+    tud_cdc_write_str(message);
+    tud_cdc_write_flush();
     return false;
   }
 
@@ -56,10 +62,28 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
   }
 
   if (!joystick_usage) {
+    char message[112];
+    int length = snprintf(message, sizeof(message),
+                          "[HID] Not classified as joystick; collections=%u, descriptor=%u bytes\r\n",
+                          report_count, desc_len);
+    if (length > 0) {
+      tud_cdc_write(message, (uint32_t) length);
+      tud_cdc_write_flush();
+    }
+
+    for (uint8_t i = 0; i < report_count; i++) {
+      int const usage_length = snprintf(message, sizeof(message),
+                                        "[HID] Usage page=0x%04x usage=0x%02x\r\n",
+                                        report_info[i].usage_page, report_info[i].usage);
+      if (usage_length > 0) {
+        tud_cdc_write(message, (uint32_t) usage_length);
+      }
+    }
+    tud_cdc_write_flush();
     return false;
   }
 
-  joystick_interfaces[instance].mounted = true;
+  joystick_interfaces[instance].is_joystick = true;
 
   char message[96];
   int const length = snprintf(message, sizeof(message),
@@ -95,8 +119,10 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
   joystick_interfaces[instance].last_report_log_ms = now_ms;
 
   char message[256];
-  int used = snprintf(message, sizeof(message), "[joystick %u:%u] ",
-                      dev_addr, instance);
+  char const* const device_type = joystick_interfaces[instance].is_joystick
+                                    ? "joystick" : "HID";
+  int used = snprintf(message, sizeof(message), "[%s %u:%u] ",
+                      device_type, dev_addr, instance);
   for (uint16_t i = 0; i < len && used > 0 &&
        (size_t) used < sizeof(message) - 5; i++) {
     int const written = snprintf(message + used, sizeof(message) - (size_t) used,

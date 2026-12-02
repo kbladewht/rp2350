@@ -18,7 +18,7 @@ UF2="$ROOT/out/usb_device-pico2.uf2"
 
 echo "==> UF2 ready: $UF2"
 
-./common.sh dfu --port COM131
+./common.sh dfu --port COM1097
 
 "$ROOT/cp.sh" "$UF2"
 

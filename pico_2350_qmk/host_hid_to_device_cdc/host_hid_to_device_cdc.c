@@ -204,12 +204,17 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance, uint8_t const* desc_re
   tud_cdc_write(tempbuf, count);
   tud_cdc_write_flush();
 
-  bool const is_joystick = joystick_hid_mount(dev_addr, instance, desc_report, desc_len);
+  // Generic HID interfaces include many joysticks and gamepads.
+  bool is_joystick = false;
+  if (itf_protocol == HID_ITF_PROTOCOL_NONE) {
+    is_joystick = joystick_hid_mount(dev_addr, instance, desc_report, desc_len);
+  }
 
-  // Receive reports from boot keyboards/mice and recognized joysticks.
+  // Receive reports from boot keyboards/mice and generic HID interfaces.
   // tuh_hid_report_received_cb() will be invoked when report is available
   if (itf_protocol == HID_ITF_PROTOCOL_KEYBOARD ||
-      itf_protocol == HID_ITF_PROTOCOL_MOUSE || is_joystick)
+      itf_protocol == HID_ITF_PROTOCOL_MOUSE ||
+      itf_protocol == HID_ITF_PROTOCOL_NONE || is_joystick)
   {
     if ( !tuh_hid_receive_report(dev_addr, instance) )
     {
@@ -232,6 +237,21 @@ void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
       tud_hid_n_ready(0)) {
     static uint8_t const released_keys[6] = { 0 };
     (void) tud_hid_n_keyboard_report(0, 0, 0, released_keys);
+  }
+}
+
+void tuh_mount_cb(uint8_t dev_addr)
+{
+  uint16_t vid, pid;
+  tuh_vid_pid_get(dev_addr, &vid, &pid);
+
+  char message[64];
+  int const length = snprintf(message, sizeof(message),
+                              "[USB] Device %u mounted: %04x:%04x\r\n",
+                              dev_addr, vid, pid);
+  if (length > 0) {
+    tud_cdc_write(message, (uint32_t) length);
+    tud_cdc_write_flush();
   }
 }
 
