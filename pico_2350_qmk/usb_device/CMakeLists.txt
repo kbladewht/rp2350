@@ -4,16 +4,20 @@ add_executable(${target_name})
 set(host_source_dir "${CMAKE_CURRENT_LIST_DIR}/../host_hid_to_device_cdc")
 set(pio_usb_dcd "${PICO_TINYUSB_PATH}/src/portable/raspberrypi/pio_usb/dcd_pio_usb.c")
 set(pio_usb_hcd "${PICO_TINYUSB_PATH}/src/portable/raspberrypi/pio_usb/hcd_pio_usb.c")
+set(ws2812_pio "${CMAKE_CURRENT_LIST_DIR}/../../waveshare/RP2350-USB-A-RGB/RP2350-USB-A-RGB/C/ws2812.pio")
 
 # Native USB is the CDC device for logs; PIO-USB is the HID host.
 target_sources(${target_name} PRIVATE
   "${host_source_dir}/host_hid_to_device_cdc.c"
   "${host_source_dir}/joystick_hid.c"
+  "${host_source_dir}/rgb_led.c"
   "${host_source_dir}/usb_descriptors.c"
   "${host_source_dir}/pio_usb_host_compat.c"
   "${pio_usb_dcd}"
   "${pio_usb_hcd}"
 )
+
+pico_generate_pio_header(${target_name} "${ws2812_pio}")
 
 set_source_files_properties("${pio_usb_hcd}" PROPERTIES
   COMPILE_OPTIONS "-include;${host_source_dir}/pio_usb_host_compat.h"
@@ -21,7 +25,7 @@ set_source_files_properties("${pio_usb_hcd}" PROPERTIES
 
 target_compile_definitions(${target_name} PRIVATE PIO_USB_USE_TINYUSB)
 target_include_directories(${target_name} PRIVATE "${host_source_dir}")
-target_link_libraries(${target_name} PRIVATE pico_stdlib pico_pio_usb tinyusb_device tinyusb_host)
+target_link_libraries(${target_name} PRIVATE pico_stdlib pico_pio_usb hardware_pio tinyusb_device tinyusb_host)
 
 target_link_options(${target_name} PRIVATE -Xlinker --print-memory-usage)
 target_compile_options(${target_name} PRIVATE -Wall -Wextra)

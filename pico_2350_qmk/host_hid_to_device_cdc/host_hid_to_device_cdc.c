@@ -43,6 +43,7 @@
 #include "tusb.h"
 #include "host/hcd.h"
 #include "joystick_hid.h"
+#include "rgb_led.h"
 
 //--------------------------------------------------------------------+
 // MACRO CONSTANT TYPEDEF PROTYPES
@@ -147,6 +148,8 @@ int main(void) {
   // default 125MHz is not appropreate. Sysclock should be multiple of 12MHz.
   set_sys_clock_khz(120000, true);
 
+  rgb_led_init();
+
   multicore_reset_core1();
   // all USB task run in core1
   multicore_launch_core1(core1_main);
@@ -157,6 +160,7 @@ int main(void) {
 
   while (true) {
     tud_task(); // tinyusb device task
+    rgb_led_task();
     tud_cdc_write_flush();
   }
 
@@ -330,6 +334,10 @@ static void process_kbd_report(uint8_t dev_addr, hid_keyboard_report_t const *re
   }
 
   static hid_keyboard_report_t prev_report = { 0, 0, {0} }; // previous report to check key released
+  if (report->modifier & (uint8_t) ~prev_report.modifier) {
+    rgb_led_request_blink();
+  }
+
   bool flush = false;
 
   for(uint8_t i=0; i<6; i++)
@@ -343,6 +351,7 @@ static void process_kbd_report(uint8_t dev_addr, hid_keyboard_report_t const *re
       }else
       {
         // not existed in previous report means the current key is pressed
+        rgb_led_request_blink();
 
         // remap the key code for Colemak layout
         #ifdef KEYBOARD_COLEMAK
