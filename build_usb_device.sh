@@ -16,3 +16,6 @@ fi
 UF2="$ROOT/out/usb_device-pico2.uf2"
 [ -s "$UF2" ] || { echo "ERROR: UF2 not generated at $UF2" >&2; exit 1; }
 echo "==> UF2 ready: $UF2"
+
+
+./cp.sh "$UF2"
