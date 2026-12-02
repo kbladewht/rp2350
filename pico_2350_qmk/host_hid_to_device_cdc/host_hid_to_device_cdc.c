@@ -41,6 +41,7 @@
 
 #include "pio_usb.h"
 #include "tusb.h"
+#include "host/hcd.h"
 #include "joystick_hid.h"
 
 //--------------------------------------------------------------------+
@@ -67,6 +68,10 @@ const uint8_t colemak[128] = {
 
 static uint8_t const keycode2ascii[128][2] =  { HID_KEYCODE_TO_ASCII };
 
+static volatile uint32_t pio_usb_attach_events;
+static volatile uint32_t pio_usb_remove_events;
+static volatile uint8_t pio_usb_last_event_rhport;
+
 /*------------- MAIN -------------*/
 
 // core1: handle host events
@@ -84,10 +89,47 @@ void core1_main() {
 
   uint32_t last_heartbeat_ms = 0;
   uint32_t heartbeat_count = 0;
+  uint32_t seen_attach_events = 0;
+  uint32_t seen_remove_events = 0;
+  uint32_t last_line_check_ms = 0;
+  bool line_state_known = false;
+  bool previous_connected = false;
   while (true) {
     tuh_task(); // tinyusb host task
 
+    if (pio_usb_attach_events != seen_attach_events) {
+      seen_attach_events = pio_usb_attach_events;
+      char message[64];
+      int const length = snprintf(message, sizeof(message),
+                                  "[PIO-USB] attach event on rhport %u\r\n",
+                                  pio_usb_last_event_rhport);
+      if (length > 0) tud_cdc_write(message, (uint32_t) length);
+      tud_cdc_write_flush();
+    }
+    if (pio_usb_remove_events != seen_remove_events) {
+      seen_remove_events = pio_usb_remove_events;
+      char message[64];
+      int const length = snprintf(message, sizeof(message),
+                                  "[PIO-USB] remove event on rhport %u\r\n",
+                                  pio_usb_last_event_rhport);
+      if (length > 0) tud_cdc_write(message, (uint32_t) length);
+      tud_cdc_write_flush();
+    }
+
     uint32_t const now_ms = to_ms_since_boot(get_absolute_time());
+    if (now_ms - last_line_check_ms >= 1000) {
+      last_line_check_ms = now_ms;
+      bool const connected = hcd_port_connect_status(1);
+      if (!line_state_known || connected != previous_connected) {
+        tud_cdc_write_str(connected
+                            ? "[PIO-USB] line state: connected\r\n"
+                            : "[PIO-USB] line state: disconnected\r\n");
+        tud_cdc_write_flush();
+        previous_connected = connected;
+        line_state_known = true;
+      }
+    }
+
     if (tud_cdc_n_ready(0) && now_ms - last_heartbeat_ms >= 2000) {
       last_heartbeat_ms = now_ms;
       char heartbeat_message[48];
@@ -119,6 +161,18 @@ int main(void) {
   }
 
   return 0;
+}
+
+void tuh_event_hook_cb(uint8_t rhport, uint32_t eventid, bool in_isr)
+{
+  (void) in_isr;
+  if (eventid == HCD_EVENT_DEVICE_ATTACH) {
+    pio_usb_last_event_rhport = rhport;
+    pio_usb_attach_events++;
+  } else if (eventid == HCD_EVENT_DEVICE_REMOVE) {
+    pio_usb_last_event_rhport = rhport;
+    pio_usb_remove_events++;
+  }
 }
 
 uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id,

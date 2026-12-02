@@ -1,2 +1,4 @@
 /build
 *.uf2
+/pico-examples
+/pico-sdk
