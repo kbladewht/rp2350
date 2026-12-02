@@ -82,13 +82,18 @@ void core1_main() {
   tuh_init(1);
 
   uint32_t last_heartbeat_ms = 0;
+  uint32_t heartbeat_count = 0;
   while (true) {
     tuh_task(); // tinyusb host task
 
     uint32_t const now_ms = to_ms_since_boot(get_absolute_time());
     if (tud_cdc_n_ready(0) && now_ms - last_heartbeat_ms >= 2000) {
       last_heartbeat_ms = now_ms;
-      tud_cdc_write_str("[heartbeat] device alive\r\n");
+      char heartbeat_message[48];
+      snprintf(heartbeat_message, sizeof(heartbeat_message),
+               "[heartbeat %lu] device alive\r\n",
+               (unsigned long) ++heartbeat_count);
+      tud_cdc_write_str(heartbeat_message);
       tud_cdc_write_flush();
     }
   }
