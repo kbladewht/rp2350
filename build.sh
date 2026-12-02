@@ -174,20 +174,26 @@ export PICO_SDK_PATH="$(to_win "$SDK")"
 SAFE_NAME="${BUILD_NAME:-$(echo "$TARGET" | tr '/ ' '__')}"
 BUILD="$ROOT/build/$SAFE_NAME"
 
-# 工具链变化时备份旧构建目录，避免 CMake 缓存复用不兼容的编译器
+# 工具链或源码变化时备份旧构建目录，避免 CMake 缓存复用错误配置
 if [ -f "$BUILD/CMakeCache.txt" ] && [ "$CLEAN" -eq 0 ]; then
   CACHED_CC="$(grep -m1 '^CMAKE_C_COMPILER:' "$BUILD/CMakeCache.txt" || true)"
   EXPECTED_CC="$(to_mixed "$TC/bin/arm-none-eabi-gcc.exe")"
+  CACHED_HOME="$(grep -m1 '^CMAKE_HOME_DIRECTORY:' "$BUILD/CMakeCache.txt" || true)"
+  EXPECTED_HOME="$(to_mixed "$SRC")"
+  NEED_BACKUP=0
   case "$CACHED_CC" in
     *"$EXPECTED_CC"*) ;;
-    *)
-      if [ -n "$CACHED_CC" ]; then
-        BACKUP="${BUILD}.old-$(date +%s)"
-        echo "==> Toolchain changed, previous build moved to: $BACKUP"
-        mv "$BUILD" "$BACKUP"
-      fi
-      ;;
+    *) if [ -n "$CACHED_CC" ]; then NEED_BACKUP=1; fi ;;
   esac
+  case "$CACHED_HOME" in
+    *"$EXPECTED_HOME"*) ;;
+    *) if [ -n "$CACHED_HOME" ]; then NEED_BACKUP=1; fi ;;
+  esac
+  if [ "$NEED_BACKUP" -eq 1 ]; then
+    BACKUP="${BUILD}.old-$(date +%s)"
+    echo "==> Build configuration changed, previous build moved to: $BACKUP"
+    mv "$BUILD" "$BACKUP"
+  fi
 fi
 
 [ "$CLEAN" -eq 1 ] && rm -rf "$BUILD"

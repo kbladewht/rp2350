@@ -1,50 +1,67 @@
 #!/usr/bin/env bash
-# ./build.sh rgb          # WS2812B RGB 示例
-# ./build.sh all          # 两个 PIO-USB 示例一起编
-# ./build.sh blink        # 官方示例
-
-# Wait for the RP2350 BOOTSEL drive on E:, copy a UF2, then wait for it to
-# disconnect. Pass a UF2 path to select a specific build; otherwise use the
-# most recently modified UF2 in out/.
+# 将 UF2 拷贝到 RP2350 的 UF2 磁盘并等待重启。
+# MSYS2 UCRT64: ./cp.sh [UF2_PATH] [--timeout N]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+OUT="$ROOT/out"
+TIMEOUT=60
+UF2=""
 
-if [ "$#" -gt 1 ]; then
-    printf 'Usage: %s [path/to/firmware.uf2]\n' "$0" >&2
-    exit 2
-fi
+usage() {
+  cat <<'EOF'
+Usage: ./cp.sh [UF2_PATH] [options]
 
-if [ "$#" -eq 1 ]; then
-    firmware="$1"
-else
-    firmware=""
-    for candidate in "$ROOT"/out/*.uf2; do
-        [ -f "$candidate" ] || continue
-        if [ -z "$firmware" ] || [ "$candidate" -nt "$firmware" ]; then
-            firmware="$candidate"
-        fi
-    done
-fi
+Copies a UF2 file to the RP2350 USB drive. If UF2_PATH is omitted,
+the newest *.uf2 file in out/ is used.
 
-if [ -z "$firmware" ] || [ ! -f "$firmware" ]; then
-    printf 'UF2 file not found. Build firmware first or pass its path as an argument.\n' >&2
-    exit 1
-fi
+Options:
+  --timeout N   seconds to wait for the UF2 drive, default 60
+  -h, --help    show this help
 
-printf 'Using firmware: %s\n' "$firmware"
-printf 'Waiting for drive E, checking every 2 seconds (Ctrl+C to stop)...\n'
-while [ ! -d /e/ ]; do
-    sleep 2
+Examples:
+  ./cp.sh
+  ./cp.sh out/usb_device-pico2.uf2 --timeout 30
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --timeout) TIMEOUT="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) echo "ERROR: unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *) UF2="$1"; shift ;;
+  esac
 done
 
-if ! cp "$firmware" /e/flash.uf2; then
-    printf 'Copy failed.\n' >&2
-    exit 1
+if [ -z "$UF2" ]; then
+  UF2="$(find "$OUT" -maxdepth 1 -type f -name '*.uf2' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2- || true)"
 fi
+[ -n "$UF2" ] || { echo "ERROR: no UF2 file found in $OUT" >&2; exit 1; }
+[ -f "$UF2" ] || { echo "ERROR: $UF2 not found" >&2; exit 1; }
 
-printf 'Firmware copied at %s. Waiting for drive E to disconnect.\n' "$(date +%H:%M:%S)"
-while [ -d /e/ ]; do
-    sleep 1
+find_uf2_drive() {
+  local d
+  for d in /[a-z]; do
+    [ -f "$d/INFO_UF2.TXT" ] && { echo "$d"; return 0; }
+  done
+  return 1
+}
+
+echo "==> Waiting for the UF2 drive (hold BOOT + RESET, release RESET first, then BOOT)..."
+DRIVE=""
+for i in $(seq 1 "$TIMEOUT"); do
+  if DRIVE="$(find_uf2_drive)"; then break; fi
+  sleep 1
 done
-printf 'Drive E disconnected.\n'
+[ -n "$DRIVE" ] || { echo "ERROR: no UF2 drive found within ${TIMEOUT}s" >&2; exit 1; }
+
+echo "==> UF2 drive: $DRIVE"
+cp -f "$UF2" "$DRIVE/"
+echo "==> Flashed $(basename "$UF2")"
+
+for i in $(seq 1 30); do
+  find_uf2_drive >/dev/null 2>&1 || break
+  sleep 1
+done
+echo "==> Done"

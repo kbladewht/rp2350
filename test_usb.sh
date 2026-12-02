@@ -57,45 +57,14 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# ---- UF2 磁盘 ----
-find_uf2_drive() {
-  local d
-  for d in /[a-z]; do
-    [ -f "$d/INFO_UF2.TXT" ] && { echo "$d"; return 0; }
-  done
-  return 1
-}
-
-wait_uf2_drive() {
-  local i d
-  echo "==> Waiting for the RPI-RP2 / RP2350 UF2 drive (hold BOOT + RESET, release RESET first, then BOOT)..."
-  for i in $(seq 1 "$TIMEOUT"); do
-    if d="$(find_uf2_drive)"; then
-      echo "==> UF2 drive found: $d"
-      UF2_DRIVE="$d"
-      return 0
-    fi
-    sleep 1
-  done
-  echo "ERROR: no UF2 drive found within ${TIMEOUT}s" >&2
-  return 1
-}
-
+# ---- 烧录交给 cp.sh ----
 flash_uf2() {
-  local file="$1" d
-  wait_uf2_drive
-  d="$UF2_DRIVE"
-  cp -f "$file" "$d/"
-  echo "==> Flashed $(basename "$file"), waiting for reboot..."
-  for i in $(seq 1 30); do
-    find_uf2_drive >/dev/null 2>&1 || break
-    sleep 1
-  done
+  "$ROOT/cp.sh" "$1" --timeout "$TIMEOUT"
 }
 
 # ---- 串口 ----
 list_ports() {
-  powershell.exe -NoProfile -Command 'Get-PnpDevice -Class Ports -ErrorAction SilentlyContinue | ForEach-Object { if ($_.FriendlyName -match "(COM[0-9]+)") { $Matches[1] } }' | tr -d '\r' | sort -u
+  powershell.exe -NoProfile -Command 'Get-PnpDevice -Class Ports -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "OK" } | ForEach-Object { $id = $_.InstanceId; $name = $_.FriendlyName; if ($id -match "VID_2E8A" -or $name -match "Pico|RP2350|USB Serial Device") { if ($name -match "(COM[0-9]+)") { $Matches[1] } } }' | tr -d '\r' | sort -u
 }
 
 resolve_port() {
@@ -133,7 +102,7 @@ build_and_flash() {
   local src="" target="" name="" file
   case "$1" in
     serial)
-      src="$ROOT/pico-examples/hello_world/usb"; target="hello_usb"; name="hello_usb" ;;
+      src="$ROOT/pico-examples"; target="hello_usb"; name="hello_usb" ;;
     device)
       src="$ROOT/waveshare/RP2350-USB-A/RP2350-USB-A/examples"; target="usb_device"; name="usb_device" ;;
     host)
