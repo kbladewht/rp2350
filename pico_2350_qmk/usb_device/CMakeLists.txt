@@ -5,6 +5,7 @@ set(host_source_dir "${CMAKE_CURRENT_LIST_DIR}/../host_hid_to_device_cdc")
 set(pio_usb_dcd "${PICO_TINYUSB_PATH}/src/portable/raspberrypi/pio_usb/dcd_pio_usb.c")
 set(pio_usb_hcd "${PICO_TINYUSB_PATH}/src/portable/raspberrypi/pio_usb/hcd_pio_usb.c")
 
+# Native USB is the CDC device for logs; PIO-USB is the HID host.
 target_sources(${target_name} PRIVATE
   "${host_source_dir}/host_hid_to_device_cdc.c"
   "${host_source_dir}/usb_descriptors.c"

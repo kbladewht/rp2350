@@ -21,7 +21,7 @@ Usage: ./test_usb.sh [mode] [options]
 
 Modes (default: serial):
   serial    Test native USB CDC: flash hello_usb, PASS if "Hello, world!" is received
-  device    Flash the combined firmware and verify the native CDC device
+  device    Flash the combined firmware (native CDC device + PIO-USB host)
   host      Flash the combined firmware and print PIO-USB HID reports
   monitor   Open the serial monitor only
   flash     Flash only, use with --uf2 or --target
