@@ -6,6 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 BUILD_SH="$ROOT/build.sh"
 OUT="$ROOT/out"
+TEST_PROJECT="$ROOT/tests/usb_device"
 
 TIMEOUT=30
 PORT=""
@@ -96,12 +97,8 @@ if [ "$CHECK_ONLY" -eq 0 ]; then
   if [ -n "$UF2" ]; then
     flash_uf2 "$UF2"
   else
-    if [ "$NO_BUILD" -eq 1 ]; then
-      file="$OUT/usb_device-pico2.uf2"
-    else
-      "$BUILD_SH" usb_device
-      file="$OUT/usb_device-pico2.uf2"
-    fi
+    file="$OUT/usb_device-pico2.uf2"
+    [ "$NO_BUILD" -eq 1 ] || "$BUILD_SH" --src "$TEST_PROJECT" --target usb_device --build-dir usb_device_test
     [ -f "$file" ] || { echo "ERROR: $file not found" >&2; exit 1; }
     flash_uf2 "$file"
   fi

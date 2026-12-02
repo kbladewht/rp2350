@@ -6,6 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 BUILD_SH="$ROOT/build.sh"
 OUT="$ROOT/out"
+USB_DEVICE_TEST_PROJECT="$ROOT/tests/usb_device"
 
 MODE="serial"
 PORT=""
@@ -99,12 +100,12 @@ monitor_serial() {
 
 # ---- 编译并烧录 ----
 build_and_flash() {
-  local src="" target="" name="" file
+  local src="" target="" name="" file build_dir=""
   case "$1" in
     serial)
       src="$ROOT/pico-examples"; target="hello_usb"; name="hello_usb" ;;
     device)
-      src="$ROOT/waveshare/RP2350-USB-A/RP2350-USB-A/examples"; target="usb_device"; name="usb_device" ;;
+      src="$USB_DEVICE_TEST_PROJECT"; target="usb_device"; name="usb_device"; build_dir="usb_device_test" ;;
     host)
       src="$ROOT/waveshare/RP2350-USB-A/RP2350-USB-A/examples"; target="host_hid_to_device_cdc"; name="host_hid_to_device_cdc" ;;
     custom)
@@ -114,7 +115,7 @@ build_and_flash() {
   if [ "$NO_BUILD" -eq 1 ]; then
     file="$OUT/${name}-pico2.uf2"
   else
-    "$BUILD_SH" --src "$src" --target "$target" --build-dir "$name"
+    "$BUILD_SH" --src "$src" --target "$target" --build-dir "${build_dir:-$name}"
     file="$OUT/${name}-pico2.uf2"
   fi
   [ -f "$file" ] || { echo "ERROR: $file not found" >&2; return 1; }
