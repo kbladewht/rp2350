@@ -37,6 +37,7 @@
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
 #include "pico/bootrom.h"
+#include "pico/time.h"
 
 #include "pio_usb.h"
 #include "tusb.h"
@@ -80,8 +81,16 @@ void core1_main() {
   // port1) on core1
   tuh_init(1);
 
+  uint32_t last_heartbeat_ms = 0;
   while (true) {
     tuh_task(); // tinyusb host task
+
+    uint32_t const now_ms = to_ms_since_boot(get_absolute_time());
+    if (tud_cdc_connected() && now_ms - last_heartbeat_ms >= 2000) {
+      last_heartbeat_ms = now_ms;
+      tud_cdc_write_str("[heartbeat] device alive\r\n");
+      tud_cdc_write_flush();
+    }
   }
 }
 
