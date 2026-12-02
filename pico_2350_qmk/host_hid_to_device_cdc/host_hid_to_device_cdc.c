@@ -41,6 +41,7 @@
 
 #include "pio_usb.h"
 #include "tusb.h"
+#include "joystick_hid.h"
 
 //--------------------------------------------------------------------+
 // MACRO CONSTANT TYPEDEF PROTYPES
@@ -190,9 +191,6 @@ void tud_cdc_rx_cb(uint8_t itf)
 // therefore report_desc = NULL, desc_len = 0
 void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance, uint8_t const* desc_report, uint16_t desc_len)
 {
-  (void)desc_report;
-  (void)desc_len;
-
   // Interface protocol (hid_interface_protocol_enum_t)
   const char* protocol_str[] = { "None", "Keyboard", "Mouse" };
   uint8_t const itf_protocol = tuh_hid_interface_protocol(dev_addr, instance);
@@ -206,9 +204,12 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance, uint8_t const* desc_re
   tud_cdc_write(tempbuf, count);
   tud_cdc_write_flush();
 
-  // Receive report from boot keyboard & mouse only
+  bool const is_joystick = joystick_hid_mount(dev_addr, instance, desc_report, desc_len);
+
+  // Receive reports from boot keyboards/mice and recognized joysticks.
   // tuh_hid_report_received_cb() will be invoked when report is available
-  if (itf_protocol == HID_ITF_PROTOCOL_KEYBOARD || itf_protocol == HID_ITF_PROTOCOL_MOUSE)
+  if (itf_protocol == HID_ITF_PROTOCOL_KEYBOARD ||
+      itf_protocol == HID_ITF_PROTOCOL_MOUSE || is_joystick)
   {
     if ( !tuh_hid_receive_report(dev_addr, instance) )
     {
@@ -220,6 +221,8 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance, uint8_t const* desc_re
 // Invoked when device with hid interface is un-mounted
 void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
 {
+  joystick_hid_unmount(instance);
+
   char tempbuf[256];
   int count = sprintf(tempbuf, "[%u] HID Interface%u is unmounted\r\n", dev_addr, instance);
   tud_cdc_write(tempbuf, count);
@@ -325,7 +328,9 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance, uint8_t cons
       process_mouse_report(dev_addr, (hid_mouse_report_t const*) report );
     break;
 
-    default: break;
+    default:
+      joystick_hid_process_report(dev_addr, instance, report, len);
+    break;
   }
 
   // continue to request to receive report

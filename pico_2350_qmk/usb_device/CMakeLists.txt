@@ -8,6 +8,7 @@ set(pio_usb_hcd "${PICO_TINYUSB_PATH}/src/portable/raspberrypi/pio_usb/hcd_pio_u
 # Native USB is the CDC device for logs; PIO-USB is the HID host.
 target_sources(${target_name} PRIVATE
   "${host_source_dir}/host_hid_to_device_cdc.c"
+  "${host_source_dir}/joystick_hid.c"
   "${host_source_dir}/usb_descriptors.c"
   "${host_source_dir}/pio_usb_host_compat.c"
   "${pio_usb_dcd}"
