@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 编译 RP2350 (PICO_BOARD=pico2) 工程并生成 UF2。
-# 在 Git Bash / MSYS2 / WSL 中运行： ./build.sh [目标] [选项]
+# 在 Git Bash / MSYS2 / WSL 中运行： ./build.sh [target] [options]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -19,29 +19,29 @@ TARGET="usb_device"
 
 usage() {
   cat <<'EOF'
-用法: ./build.sh [目标] [选项]
+Usage: ./build.sh [target] [options]
 
-目标（默认 usb_device）:
-  usb_device              微雪 PIO-USB 示例：模拟鼠标每 0.5s 移动
-  host_hid_to_device_cdc  微雪 PIO-USB 示例：USB Host HID -> CDC
-  pio-usb / all           同时编译上面两个 PIO-USB 示例
-  rgb / ws2812            微雪 RGB (WS2812B) C 示例
-  blink / hello_world     官方 pico-examples 示例
-  <其他名称>               自动在 pico-examples 下查找同名目录
-  <目录路径>               编译任意自定义工程目录（可配合 --target）
+Targets (default: usb_device):
+  usb_device              Waveshare PIO-USB example, emulates a mouse
+  host_hid_to_device_cdc  Waveshare PIO-USB example, HID host -> CDC device
+  pio-usb / all           build both PIO-USB examples
+  rgb / ws2812            Waveshare RGB (WS2812B) C example
+  blink / hello_world     official pico-examples
+  <name>                  look up a directory with this name under pico-examples
+  <dir path>              build any custom project directory (with --target)
 
-选项:
-  --src DIR         自定义工程源码目录
-  --target NAME     自定义工程中的 CMake target
-  --board NAME      指定板型，默认 pico2 (RP2350)
-  --toolchain DIR   指定 ARM GCC 工具链根目录（含 bin/arm-none-eabi-gcc）
-  --build-dir NAME  指定 build 子目录名（默认用目标名）
-  --jobs N          并行编译线程数，默认 4
-  --clean           编译前删除该目标的 build 目录
-  --list            列出可用目标后退出
-  -h, --help        显示帮助
+Options:
+  --src DIR          custom project source directory
+  --target NAME      CMake target name for a custom project
+  --board NAME       board type, default pico2 (RP2350)
+  --toolchain DIR    ARM GCC toolchain root (containing bin/arm-none-eabi-gcc)
+  --build-dir NAME   build subdirectory name (default: target name)
+  --jobs N           parallel build jobs, default 4
+  --clean            remove the build directory before configuring
+  --list             list available targets and exit
+  -h, --help         show this help
 
-示例:
+Examples:
   ./build.sh usb_device
   ./build.sh rgb --clean
   ./build.sh blink --board pico2 --jobs 8
@@ -51,13 +51,13 @@ EOF
 
 list_targets() {
   cat <<'EOF'
-可用目标:
-  usb_device              (微雪 PIO-USB)
-  host_hid_to_device_cdc  (微雪 PIO-USB)
-  pio-usb / all           (微雪 PIO-USB 两个示例)
-  rgb / ws2812            (微雪 RGB)
-  blink / hello_world     (官方示例)
-  以及 pico-examples 下的任意示例目录，例如:
+Available targets:
+  usb_device              (Waveshare PIO-USB)
+  host_hid_to_device_cdc  (Waveshare PIO-USB)
+  pio-usb / all           (both Waveshare PIO-USB examples)
+  rgb / ws2812            (Waveshare RGB)
+  blink / hello_world     (official examples)
+  or any example directory under pico-examples, for example:
   ./build.sh pwm
   ./build.sh usb/cdc_msc_hid
 EOF
@@ -85,7 +85,7 @@ while [ $# -gt 0 ]; do
     --target) CUSTOM_TARGET="$2"; shift 2 ;;
     --toolchain) TOOLCHAIN_ROOT="$2"; shift 2 ;;
     --build-dir) BUILD_NAME="$2"; shift 2 ;;
-    -*) echo "未知选项: $1" >&2; usage >&2; exit 2 ;;
+    -*) echo "ERROR: unknown option: $1" >&2; usage >&2; exit 2 ;;
     *) TARGET="$1"; shift ;;
   esac
 done
@@ -115,14 +115,14 @@ case "$TARGET" in
       SRC="$TARGET"
       BUILD_TARGET="${CUSTOM_TARGET:-$(basename "$TARGET")}"
     else
-      echo "错误: 未知目标 '$TARGET'，用 ./build.sh --list 查看可用目标" >&2
+      echo "ERROR: unknown target '$TARGET', run ./build.sh --list" >&2
       exit 2
     fi
     ;;
 esac
 
-[ -f "$SRC/CMakeLists.txt" ] || { echo "错误: $SRC 下没有 CMakeLists.txt" >&2; exit 1; }
-[ -f "$SDK/pico_sdk_init.cmake" ] || { echo "错误: 未找到 $SDK，请确认 pico-sdk 已下载" >&2; exit 1; }
+[ -f "$SRC/CMakeLists.txt" ] || { echo "ERROR: no CMakeLists.txt in $SRC" >&2; exit 1; }
+[ -f "$SDK/pico_sdk_init.cmake" ] || { echo "ERROR: pico-sdk not found at $SDK" >&2; exit 1; }
 
 # ---- 查找 ARM GCC ----
 find_toolchain() {
@@ -152,14 +152,14 @@ find_toolchain() {
 
 if ! TC="$(find_toolchain)"; then
   cat >&2 <<'EOF'
-错误: 未找到 arm-none-eabi-gcc。
-请先安装 ARM GNU Toolchain 13.2.Rel1（Windows 版），然后任选一种方式：
+ERROR: arm-none-eabi-gcc not found.
+Install ARM GNU Toolchain 13.2.Rel1 for Windows, then use one of:
   1) ./build.sh --toolchain /d/tools/arm-gnu-toolchain-13.2.rel1-mingw-w64-i686-arm-none-eabi
   2) export ARM_TOOLCHAIN_PATH=/d/tools/arm-gnu-toolchain-13.2.rel1-mingw-w64-i686-arm-none-eabi
-  3) 把工具链放到 ~/.pico-sdk/toolchain/ 或本目录下（arm-gnu-toolchain-*）
-  4) 使用微雪 wiki 的 pico-vscode 离线包:
+  3) put the toolchain in ~/.pico-sdk/toolchain/ or in this directory (arm-gnu-toolchain-*)
+  4) use the Waveshare wiki pico-vscode offline package:
      https://pan.baidu.com/s/1UOjLA5Mw-wk9_5YyACxHnw?pwd=wxdz
-官方下载地址:
+Official download:
   https://armkeil.blob.core.windows.net/developer/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-mingw-w64-i686-arm-none-eabi.zip
 EOF
   exit 1
@@ -181,7 +181,7 @@ if [ -f "$BUILD/CMakeCache.txt" ] && [ "$CLEAN" -eq 0 ]; then
     *)
       if [ -n "$CACHED_CC" ]; then
         BACKUP="${BUILD}.old-$(date +%s)"
-        echo "==> 工具链已变化，旧构建目录备份至: $BACKUP"
+        echo "==> Toolchain changed, previous build moved to: $BACKUP"
         mv "$BUILD" "$BACKUP"
       fi
       ;;
@@ -201,12 +201,12 @@ CMAKE_ARGS=(
 )
 [ -d "$PIOASM" ] && CMAKE_ARGS+=("-Dpioasm_DIR=$(to_win "$PIOASM")")
 
-echo "==> 配置: $SRC"
-echo "==> 编译目标: $BUILD_TARGET  板型: $BOARD  工具链: $TC"
+echo "==> Source: $SRC"
+echo "==> Target: $BUILD_TARGET  Board: $BOARD  Toolchain: $TC"
 cmake "${CMAKE_ARGS[@]}"
 cmake --build "$(to_win "$BUILD")" --target "$BUILD_TARGET" --parallel "$JOBS"
 
-echo "==> 输出 UF2:"
+echo "==> UF2 output:"
 FOUND=0
 while IFS= read -r -d '' f; do
   name="$(basename "$f" .uf2)"
@@ -216,7 +216,7 @@ while IFS= read -r -d '' f; do
 done < <(find "$BUILD" -type f -name '*.uf2' -print0)
 
 if [ "$FOUND" -eq 0 ]; then
-  echo "    未生成 UF2（该目标可能只生成 .elf/.hex）" >&2
+  echo "    No UF2 generated (this target may only produce .elf/.hex)" >&2
 else
-  echo "==> 烧录: 按住 BOOT + RESET，先松 RESET 再松 BOOT，进入 UF2 磁盘后拷贝对应 .uf2 文件。"
+  echo "==> Flash: hold BOOT + RESET, release RESET first, then BOOT, and copy the .uf2 file."
 fi
