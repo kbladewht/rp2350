@@ -4,9 +4,15 @@
 #include "hardware/pio.h"
 #include "pico/critical_section.h"
 #include "pico/time.h"
-#include "ws2812.pio.h"
 
 #include "rgb_led.h"
+
+#if PICO_RP2040
+void rgb_led_init(void) {}
+void rgb_led_request_blink(void) {}
+void rgb_led_task(void) {}
+#else
+#include "ws2812.pio.h"
 
 #define RGB_LED_PIN 16
 #define RGB_LED_PIO pio2
@@ -84,3 +90,4 @@ void rgb_led_task(void)
     led_on = false;
   }
 }
+#endif

@@ -15,7 +15,7 @@ typedef struct {
 } pio_usb_configuration_t;
 
 #ifndef PIO_USB_DP_PIN_DEFAULT
-#define PIO_USB_DP_PIN_DEFAULT 12
+#define PIO_USB_DP_PIN_DEFAULT 11
 #endif
 
 #define PIO_USB_DM_PIN_DEFAULT (PIO_USB_DP_PIN_DEFAULT + 1)

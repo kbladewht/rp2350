@@ -34,6 +34,8 @@
 #include <string.h>
 
 #include "hardware/clocks.h"
+#include "hardware/watchdog.h"
+#include "hardware/structs/watchdog.h"
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
 #include "pico/bootrom.h"
@@ -73,6 +75,25 @@ static volatile uint32_t pio_usb_attach_events;
 static volatile uint32_t pio_usb_remove_events;
 static volatile uint8_t pio_usb_last_event_rhport;
 
+#if PICO_RP2040 && defined(PICO_RP2040_STARTUP_SOFT_RESET)
+static const uint32_t startup_soft_reset_magic = 0x52503230U;
+
+static void prepare_startup_soft_reset(void)
+{
+  bool const is_test_reset =
+      watchdog_caused_reboot() &&
+      watchdog_hw->scratch[0] == startup_soft_reset_magic;
+
+  if (is_test_reset) {
+    watchdog_hw->scratch[0] = 0;
+    return;
+  }
+
+  watchdog_hw->scratch[0] = startup_soft_reset_magic;
+  watchdog_reboot(0, 0, 500);
+}
+#endif
+
 /*------------- MAIN -------------*/
 
 // core1: handle host events
@@ -89,6 +110,7 @@ void core1_main() {
   tuh_init(1);
 
   uint32_t last_heartbeat_ms = 0;
+  uint32_t last_host_status_ms = 0;
   uint32_t heartbeat_count = 0;
   uint32_t seen_attach_events = 0;
   uint32_t seen_remove_events = 0;
@@ -140,6 +162,23 @@ void core1_main() {
       tud_cdc_write_str(heartbeat_message);
       tud_cdc_write_flush();
     }
+
+    if (tud_cdc_n_ready(0) && now_ms - last_host_status_ms >= 2000) {
+      last_host_status_ms = now_ms;
+      uint8_t const hid_count = tuh_hid_instance_count(1);
+      uint8_t const protocol = hid_count ? tuh_hid_interface_protocol(1, 0) : 0xff;
+      char message[128];
+      int const length = snprintf(message, sizeof(message),
+                                  "[HOST] conn=%u mounted=%u hid=%u proto=%u attach=%lu remove=%lu\r\n",
+                                  (unsigned int) hcd_port_connect_status(1),
+                                  (unsigned int) tuh_mounted(1),
+                                  (unsigned int) hid_count,
+                                  (unsigned int) protocol,
+                                  (unsigned long) pio_usb_attach_events,
+                                  (unsigned long) pio_usb_remove_events);
+      if (length > 0) tud_cdc_write(message, (uint32_t) length);
+      tud_cdc_write_flush();
+    }
   }
 }
 
@@ -157,6 +196,10 @@ int main(void) {
   sleep_ms(100);
   // init device stack on native usb (roothub port0)
   tud_init(0);
+
+#if PICO_RP2040 && defined(PICO_RP2040_STARTUP_SOFT_RESET)
+  prepare_startup_soft_reset();
+#endif
 
   while (true) {
     tud_task(); // tinyusb device task

@@ -5,6 +5,7 @@ set(host_source_dir "${CMAKE_CURRENT_LIST_DIR}/../host_hid_to_device_cdc")
 set(pio_usb_dcd "${PICO_TINYUSB_PATH}/src/portable/raspberrypi/pio_usb/dcd_pio_usb.c")
 set(pio_usb_hcd "${PICO_TINYUSB_PATH}/src/portable/raspberrypi/pio_usb/hcd_pio_usb.c")
 set(ws2812_pio "${CMAKE_CURRENT_LIST_DIR}/../../waveshare/RP2350-USB-A-RGB/RP2350-USB-A-RGB/C/ws2812.pio")
+option(PICO_RP2040_STARTUP_SOFT_RESET "Run one RP2040 startup soft reset for USB testing" OFF)
 
 # Native USB is the CDC device for logs; PIO-USB is the HID host.
 target_sources(${target_name} PRIVATE
@@ -24,6 +25,16 @@ set_source_files_properties("${pio_usb_hcd}" PROPERTIES
 )
 
 target_compile_definitions(${target_name} PRIVATE PIO_USB_USE_TINYUSB)
+if(PICO_PLATFORM STREQUAL "rp2040")
+  target_compile_definitions(${target_name} PRIVATE
+    PICO_RP2040_USB_DEVICE_ENUMERATION_FIX=1
+  )
+  if(PICO_RP2040_STARTUP_SOFT_RESET)
+    target_compile_definitions(${target_name} PRIVATE
+      PICO_RP2040_STARTUP_SOFT_RESET=1
+    )
+  endif()
+endif()
 target_include_directories(${target_name} PRIVATE "${host_source_dir}")
 target_link_libraries(${target_name} PRIVATE pico_stdlib pico_pio_usb hardware_pio tinyusb_device tinyusb_host)
 
