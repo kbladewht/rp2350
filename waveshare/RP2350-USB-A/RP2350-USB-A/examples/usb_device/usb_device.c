@@ -3,11 +3,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "hardware/clocks.h"
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
 #include "pico/bootrom.h"
-#include "hardware/clocks.h"
-#include "hardware/pio.h"
 
 #include "pio_usb.h"
 
@@ -130,6 +129,7 @@ int main() {
 
   stdio_init_all();
   printf("hello!");
+
   sleep_ms(10);
 
   multicore_reset_core1();
@@ -140,8 +140,7 @@ int main() {
   while (true) {
     if (usb_device != NULL) {
       hid_mouse_report_t mouse_report = {0};
-      mouse_report.x = 10;
-      mouse_report.y = 10;
+      mouse_report.x = 1;
       endpoint_t *ep = pio_usb_get_endpoint(usb_device, 2);
       pio_usb_set_out_data(ep, (uint8_t *)&mouse_report, sizeof(mouse_report));
     }
