@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+
+# ./build_usb_device40.sh --flash
+# ./build_usb_device40.sh --flash --timeout 60
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 SDK="$ROOT/pico-sdk"
