@@ -1,0 +1,187 @@
+# PIO-USB Raw USB Capture
+
+此文档说明如何构建、烧录并使用最新 Pico-PIO-USB 的 raw USB 捕获功能。
+
+## 功能说明
+
+捕获固件通过 PIO/DMA 在 PIO-USB 的 GPIO12/13 上采样 D+、D−，采样结果通过板上的原生 USB CDC 端口发送给浏览器抓包界面。抓包界面支持：
+
+- 查看原始 D+ / D− 波形
+- 解码 USB packet 和 transaction
+- 查看 packet 字段
+- 放大位级波形
+- 使用 ACK trigger 做连续抓包和延迟统计
+- 导出当前抓包为 JSON
+
+raw 捕获固件使用 `USB_PACKET_CAPTURE_DEBUG=ON` 构建，不是普通串口日志模式。
+
+## 环境
+
+在仓库根目录下使用 UCRT64/MSYS2：
+
+```bash
+cd /d/project/GitHub/rp2350
+export PATH="/c/msys64/ucrt64/bin:/opt/qmk/bin:/usr/bin:$PATH"
+```
+
+需要：
+
+- UCRT64/MSYS2 中的 `cmake`
+- ARM GNU toolchain（`arm-none-eabi-gcc`）
+- Python 3，用于启动抓包页面
+- Chrome 或 Edge 等支持 Web Serial 的浏览器
+
+## 构建捕获固件
+
+只构建：
+
+```bash
+./build_usb_device40.sh --capture
+```
+
+清理后构建：
+
+```bash
+./build_usb_device40.sh --clean --capture
+```
+
+构建完成后，抓包 UF2 位于：
+
+```text
+out/usb_device-pico-capture.uf2
+```
+
+普通固件仍可使用：
+
+```bash
+./build_usb_device40.sh
+```
+
+普通固件输出为：
+
+```text
+out/usb_device-pico.uf2
+```
+
+切换普通固件和捕获固件时，建议重新运行对应命令；构建脚本会重新配置
+`USB_PACKET_CAPTURE_DEBUG`。
+
+## 烧录
+
+### 自动烧录
+
+如果设备正在运行且已有 CDC 串口，脚本会尝试发送 `dfu`，然后等待 UF2
+盘并复制固件：
+
+```bash
+./build_usb_device40.sh --capture --flash
+```
+
+设置等待时间（秒）：
+
+```bash
+./build_usb_device40.sh --capture --flash --timeout 60
+```
+
+如果没有检测到串口或自动进入 DFU 失败，脚本会继续等待 UF2 盘。此时可手动按住
+BOOT，连接或重启设备，使 RP2040 出现 UF2 盘。
+
+### 手动烧录
+
+1. 进入 RP2040 BOOTSEL/UF2 模式。
+2. 等待 UF2 盘出现。
+3. 将以下文件复制到 UF2 盘：
+
+```text
+out/usb_device-pico-capture.uf2
+```
+
+复制完成后，设备会自动重启。
+
+## 启动抓包页面
+
+在仓库根目录启动本地静态服务器：
+
+```bash
+cd waveshare/RP2350-USB-A/RP2350-USB-A/capture-gui
+python3 -m http.server 8000
+```
+
+然后使用 Chrome 或 Edge 打开：
+
+```text
+http://localhost:8000/
+```
+
+不要直接双击打开 `index.html`，应通过本地 HTTP 页面使用 Web Serial。
+
+调试日志默认关闭；需要串口命令跟踪时，打开：
+
+```text
+http://localhost:8000/?debug=1
+```
+
+## 抓包操作
+
+1. 将捕获固件烧录到板子。
+2. 确保 PIO-USB 口（GPIO12/13）连接目标 USB 设备。
+3. 打开抓包页面并点击 **Connect**。
+4. 在串口选择框中选择板子的 CDC 串口。
+5. 点击 **Arm** 或 **Resume**。
+6. 插入、枚举或操作目标 USB 设备。
+7. 捕获冻结后，页面自动读取并显示抓包数据。
+8. 在 packet 列表中选择一个 packet，可查看对应 transaction 和波形。
+
+捕获状态：
+
+- `idle`：未采样
+- `armed`：等待下一次非 SOF 的 host transaction 后开始采样
+- `frozen`：采样已冻结，可读取和查看
+
+抓包页面支持：
+
+- 选择 packet 查看字段
+- 放大波形查看位级边沿
+- **Copy current capture** 导出 JSON
+- **Start continuous capture** 启用 ACK trigger 后重复抓取
+- **Stop continuous capture** 停止连续抓取并保留统计
+
+## ACK trigger 和连续抓包
+
+**Start continuous capture** 会启用 IN DATA + ACK trigger。适合：
+
+- 对完整、无错误的 IN -> DATA -> ACK transaction 做连续采样
+- 查看 Full Speed / Low Speed 的 ACK 延迟统计
+- 观察从 DATA 的 EOP SE0->J 到 ACK 起始 J->K 的间隔
+
+停止连续抓包不会清除已收集的统计。
+
+## PIO-USB 引脚
+
+默认 PIO-USB 引脚配置为：
+
+- D+：GPIO12
+- D−：GPIO13
+
+采样以 48 MHz 捕获 Full Speed，以 6 MHz 捕获 Low Speed。
+
+## 注意事项
+
+- 捕获固件会屏蔽普通模式的文本心跳、连接状态和 HID 日志，CDC 端口用于二进制抓包协议。
+- 不要在抓包固件运行时把串口终端当普通文本日志使用。
+- 捕获固件需要保留 PIO、DMA 和部分 RAM 资源；正常 HID/CDC 固件请使用普通构建。
+- 如果抓包页面连接后没有数据，先确认：
+  1. 当前烧录的是 `usb_device-pico-capture.uf2`
+  2. 页面选择的是板子的 CDC 串口，而不是其他 COM 口
+  3. 目标设备连接在 PIO-USB 的 GPIO12/13 口
+  4. 目标设备插入或操作发生在 **Arm** 后
+
+## 相关源码
+
+- 构建入口：[build_usb_device40.sh](build_usb_device40.sh)
+- 捕获协议：[capture-gui/protocol.md](waveshare/RP2350-USB-A/RP2350-USB-A/capture-gui/protocol.md)
+- 页面说明：[capture-gui/README.md](waveshare/RP2350-USB-A/RP2350-USB-A/capture-gui/README.md)
+- 捕获固件协议实现：
+  [capture_cdc.c](waveshare/RP2350-USB-A/RP2350-USB-A/examples/host_hid_to_device_cdc/capture_cdc.c)
+- Pico-PIO-USB 捕获实现：
+  [usb_capture.c](waveshare/RP2350-USB-A/RP2350-USB-A/src/usb_capture.c)
