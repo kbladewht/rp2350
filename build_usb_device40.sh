@@ -13,7 +13,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 SDK="$ROOT/pico-sdk"
 TC="${ARM_TOOLCHAIN_PATH:-}"
 SRC="$ROOT/pico_2350_qmk"
-BUILD="${PICO_BUILD_DIR:-$ROOT/build/pico_rp2040}"
+BUILD="${PICO_BUILD_DIR:-$ROOT/build/waveshare_rp2350_usb_a}"
 OUT="$ROOT/out"
 UF2="$OUT/usb_device-pico.uf2"
 CLEAN=0
@@ -151,7 +151,7 @@ if [ "$CLEAN" -eq 1 ]; then
   rm -rf "$BUILD"
 fi
 
-echo "==> Configuring RP2040 (PICO board)"
+echo "==> Configuring Waveshare RP2350-USB-A"
 echo "==> Pico SDK: $SDK_VERSION"
 echo "==> TinyUSB: ${TINYUSB_VERSION:-unknown}"
 cmake \
@@ -160,7 +160,7 @@ cmake \
   -G Ninja \
   "-DPICO_SDK_PATH=$(to_win "$SDK")" \
   "-DPICO_TOOLCHAIN_PATH=$(to_win "$TC")" \
-  "-DPICO_BOARD=pico" \
+  "-DPICO_BOARD=waveshare_rp2350_usb_a" \
   "-DPICOTOOL_FETCH_FROM_GIT_PATH=$(to_win "$ROOT/build/usb_device/_deps")" \
   "-Dpioasm_DIR=$(to_win "$ROOT/pico-sdk-tools/pioasm")" \
   "-DPICO_RP2040_STARTUP_SOFT_RESET=$([ "$STARTUP_SOFT_RESET" -eq 1 ] && echo ON || echo OFF)" \

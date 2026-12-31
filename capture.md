@@ -4,7 +4,7 @@
 
 ## 功能说明
 
-捕获固件通过 PIO/DMA 在 PIO-USB 的 GPIO12/13 上采样 D+、D−，采样结果通过板上的原生 USB CDC 端口发送给浏览器抓包界面。抓包界面支持：
+捕获固件通过 PIO/DMA 在 Waveshare RP2350-USB-A 的 PIO-USB GPIO12/13 上采样 D+、D−，采样结果通过板上的原生 USB CDC 端口发送给浏览器抓包界面。抓包界面支持：
 
 - 查看原始 D+ / D− 波形
 - 解码 USB packet 和 transaction
@@ -65,6 +65,9 @@ out/usb_device-pico.uf2
 
 切换普通固件和捕获固件时，建议重新运行对应命令；构建脚本会重新配置
 `USB_PACKET_CAPTURE_DEBUG`。
+
+构建脚本现在使用 `PICO_BOARD=waveshare_rp2350_usb_a`，不要再使用通用
+`PICO_BOARD=pico`。该板卡定义的 PIO-USB D+ 为 GPIO12，D− 为 GPIO13。
 
 ## 烧录
 
