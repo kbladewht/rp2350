@@ -20,6 +20,7 @@ CLEAN=0
 STARTUP_SOFT_RESET=0
 FLASH=0
 FLASH_TIMEOUT=60
+CAPTURE=0
 
 usage() {
   cat <<'EOF'
@@ -31,6 +32,7 @@ Options:
                 run one watchdog soft reset after USB startup
   --flash       automatically request DFU and copy the UF2 to the RP2040 drive
   --timeout N   seconds to wait for the UF2 drive, default 60
+  --capture     enable raw PIO-USB packet capture over CDC
   -h, --help    show this help
 EOF
 }
@@ -41,10 +43,15 @@ while [ $# -gt 0 ]; do
     --startup-soft-reset) STARTUP_SOFT_RESET=1; shift ;;
     --flash) FLASH=1; shift ;;
     --timeout) FLASH_TIMEOUT="$2"; shift 2 ;;
+    --capture) CAPTURE=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "ERROR: unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+if [ "$CAPTURE" -eq 1 ]; then
+  UF2="$OUT/usb_device-pico-capture.uf2"
+fi
 
 request_dfu() {
   command -v powershell.exe >/dev/null 2>&1 || return 0
@@ -157,6 +164,7 @@ cmake \
   "-DPICOTOOL_FETCH_FROM_GIT_PATH=$(to_win "$ROOT/build/usb_device/_deps")" \
   "-Dpioasm_DIR=$(to_win "$ROOT/pico-sdk-tools/pioasm")" \
   "-DPICO_RP2040_STARTUP_SOFT_RESET=$([ "$STARTUP_SOFT_RESET" -eq 1 ] && echo ON || echo OFF)" \
+  "-DUSB_PACKET_CAPTURE_DEBUG=$([ "$CAPTURE" -eq 1 ] && echo ON || echo OFF)" \
   "-DFETCHCONTENT_UPDATES_DISCONNECTED=ON"
 
 echo "==> Building usb_device"

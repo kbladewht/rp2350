@@ -47,6 +47,18 @@
 #include "joystick_hid.h"
 #include "rgb_led.h"
 
+#if USB_PACKET_CAPTURE_DEBUG
+#include "capture_cdc.h"
+#include "usb_capture.h"
+#define PICO_CDC_WRITE(...) ((void) 0)
+#define PICO_CDC_WRITE_STR(...) ((void) 0)
+#define PICO_CDC_WRITE_FLUSH() ((void) 0)
+#else
+#define PICO_CDC_WRITE(...) tud_cdc_write(__VA_ARGS__)
+#define PICO_CDC_WRITE_STR(...) tud_cdc_write_str(__VA_ARGS__)
+#define PICO_CDC_WRITE_FLUSH() tud_cdc_write_flush()
+#endif
+
 //--------------------------------------------------------------------+
 // MACRO CONSTANT TYPEDEF PROTYPES
 //--------------------------------------------------------------------+
@@ -109,6 +121,10 @@ void core1_main() {
   // port1) on core1
   tuh_init(1);
 
+#if USB_PACKET_CAPTURE_DEBUG
+  usb_capture_init(&pio_cfg);
+#endif
+
   uint32_t last_heartbeat_ms = 0;
   uint32_t last_host_status_ms = 0;
   uint32_t heartbeat_count = 0;
@@ -118,25 +134,32 @@ void core1_main() {
   bool line_state_known = false;
   bool previous_connected = false;
   while (true) {
+#if USB_PACKET_CAPTURE_DEBUG
+    tuh_task_ext(1, false);
+    usb_capture_task();
+#else
     tuh_task(); // tinyusb host task
+#endif
 
+#if !USB_PACKET_CAPTURE_DEBUG
     if (pio_usb_attach_events != seen_attach_events) {
       seen_attach_events = pio_usb_attach_events;
       char message[64];
       int const length = snprintf(message, sizeof(message),
                                   "[PIO-USB] attach event on rhport %u\r\n",
                                   pio_usb_last_event_rhport);
-      if (length > 0) tud_cdc_write(message, (uint32_t) length);
-      tud_cdc_write_flush();
+      if (length > 0) PICO_CDC_WRITE(message, (uint32_t) length);
+      PICO_CDC_WRITE_FLUSH();
     }
+#endif
     if (pio_usb_remove_events != seen_remove_events) {
       seen_remove_events = pio_usb_remove_events;
       char message[64];
       int const length = snprintf(message, sizeof(message),
                                   "[PIO-USB] remove event on rhport %u\r\n",
                                   pio_usb_last_event_rhport);
-      if (length > 0) tud_cdc_write(message, (uint32_t) length);
-      tud_cdc_write_flush();
+      if (length > 0) PICO_CDC_WRITE(message, (uint32_t) length);
+      PICO_CDC_WRITE_FLUSH();
     }
 
     uint32_t const now_ms = to_ms_since_boot(get_absolute_time());
@@ -144,10 +167,10 @@ void core1_main() {
       last_line_check_ms = now_ms;
       bool const connected = hcd_port_connect_status(1);
       if (!line_state_known || connected != previous_connected) {
-        tud_cdc_write_str(connected
+        PICO_CDC_WRITE_STR(connected
                             ? "[PIO-USB] line state: connected\r\n"
                             : "[PIO-USB] line state: disconnected\r\n");
-        tud_cdc_write_flush();
+        PICO_CDC_WRITE_FLUSH();
         previous_connected = connected;
         line_state_known = true;
       }
@@ -159,8 +182,8 @@ void core1_main() {
       snprintf(heartbeat_message, sizeof(heartbeat_message),
                "[heartbeat %lu] device alive\r\n",
                (unsigned long) ++heartbeat_count);
-      tud_cdc_write_str(heartbeat_message);
-      tud_cdc_write_flush();
+      PICO_CDC_WRITE_STR(heartbeat_message);
+      PICO_CDC_WRITE_FLUSH();
     }
 
     if (tud_cdc_n_ready(0) && now_ms - last_host_status_ms >= 2000) {
@@ -176,8 +199,8 @@ void core1_main() {
                                   (unsigned int) protocol,
                                   (unsigned long) pio_usb_attach_events,
                                   (unsigned long) pio_usb_remove_events);
-      if (length > 0) tud_cdc_write(message, (uint32_t) length);
-      tud_cdc_write_flush();
+      if (length > 0) PICO_CDC_WRITE(message, (uint32_t) length);
+      PICO_CDC_WRITE_FLUSH();
     }
   }
 }
@@ -202,9 +225,14 @@ int main(void) {
 #endif
 
   while (true) {
+#if USB_PACKET_CAPTURE_DEBUG
+    tud_task_ext(1, false);
+    capture_cdc_task();
+#else
     tud_task(); // tinyusb device task
+#endif
     rgb_led_task();
-    tud_cdc_write_flush();
+    PICO_CDC_WRITE_FLUSH();
   }
 
   return 0;
@@ -252,6 +280,10 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id,
 // Invoked when CDC interface received data from host
 void tud_cdc_rx_cb(uint8_t itf)
 {
+#if USB_PACKET_CAPTURE_DEBUG
+  (void) itf;
+  return;
+#else
   static char command[8];
   static size_t command_length = 0;
   static bool command_overflow = false;
@@ -279,6 +311,7 @@ void tud_cdc_rx_cb(uint8_t itf)
       }
     }
   }
+#endif
 }
 
 //--------------------------------------------------------------------+
@@ -302,8 +335,8 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance, uint8_t const* desc_re
   char tempbuf[256];
   int count = sprintf(tempbuf, "[%04x:%04x][%u] HID Interface%u, Protocol = %s\r\n", vid, pid, dev_addr, instance, protocol_str[itf_protocol]);
 
-  tud_cdc_write(tempbuf, count);
-  tud_cdc_write_flush();
+  PICO_CDC_WRITE(tempbuf, count);
+  PICO_CDC_WRITE_FLUSH();
 
   // Generic HID interfaces include many joysticks and gamepads.
   bool is_joystick = false;
@@ -319,7 +352,7 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance, uint8_t const* desc_re
   {
     if ( !tuh_hid_receive_report(dev_addr, instance) )
     {
-      tud_cdc_write_str("Error: cannot request report\r\n");
+      PICO_CDC_WRITE_STR("Error: cannot request report\r\n");
     }
   }
 }
@@ -331,8 +364,8 @@ void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
 
   char tempbuf[256];
   int count = sprintf(tempbuf, "[%u] HID Interface%u is unmounted\r\n", dev_addr, instance);
-  tud_cdc_write(tempbuf, count);
-  tud_cdc_write_flush();
+  PICO_CDC_WRITE(tempbuf, count);
+  PICO_CDC_WRITE_FLUSH();
 
   if (tuh_hid_interface_protocol(dev_addr, instance) == HID_ITF_PROTOCOL_KEYBOARD &&
       tud_hid_n_ready(0)) {
@@ -351,8 +384,8 @@ void tuh_mount_cb(uint8_t dev_addr)
                               "[USB] Device %u mounted: %04x:%04x\r\n",
                               dev_addr, vid, pid);
   if (length > 0) {
-    tud_cdc_write(message, (uint32_t) length);
-    tud_cdc_write_flush();
+    PICO_CDC_WRITE(message, (uint32_t) length);
+    PICO_CDC_WRITE_FLUSH();
   }
 }
 
@@ -407,8 +440,8 @@ static void process_kbd_report(uint8_t dev_addr, hid_keyboard_report_t const *re
 
         if (ch)
         {
-          if (ch == '\n') tud_cdc_write("\r", 1);
-          tud_cdc_write(&ch, 1);
+          if (ch == '\n') PICO_CDC_WRITE("\r", 1);
+          PICO_CDC_WRITE(&ch, 1);
           flush = true;
         }
       }
@@ -416,7 +449,7 @@ static void process_kbd_report(uint8_t dev_addr, hid_keyboard_report_t const *re
     // TODO example skips key released
   }
 
-  if (flush) tud_cdc_write_flush();
+  if (flush) PICO_CDC_WRITE_FLUSH();
 
   prev_report = *report;
 }
@@ -433,8 +466,8 @@ static void process_mouse_report(uint8_t dev_addr, hid_mouse_report_t const * re
   char tempbuf[32];
   int count = sprintf(tempbuf, "[%u] %c%c%c %d %d %d\r\n", dev_addr, l, m, r, report->x, report->y, report->wheel);
 
-  tud_cdc_write(tempbuf, count);
-  tud_cdc_write_flush();
+  PICO_CDC_WRITE(tempbuf, count);
+  PICO_CDC_WRITE_FLUSH();
 }
 
 // Invoked when received report from device via interrupt endpoint
@@ -462,6 +495,6 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance, uint8_t cons
   // continue to request to receive report
   if ( !tuh_hid_receive_report(dev_addr, instance) )
   {
-    tud_cdc_write_str("Error: cannot request report\r\n");
+    PICO_CDC_WRITE_STR("Error: cannot request report\r\n");
   }
 }
