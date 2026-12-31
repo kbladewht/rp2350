@@ -5,6 +5,16 @@
 
 #include "joystick_hid.h"
 
+#if USB_PACKET_CAPTURE_DEBUG
+#define JOYSTICK_CDC_WRITE(...) ((void) 0)
+#define JOYSTICK_CDC_WRITE_STR(...) ((void) 0)
+#define JOYSTICK_CDC_WRITE_FLUSH() ((void) 0)
+#else
+#define JOYSTICK_CDC_WRITE(...) tud_cdc_write(__VA_ARGS__)
+#define JOYSTICK_CDC_WRITE_STR(...) tud_cdc_write_str(__VA_ARGS__)
+#define JOYSTICK_CDC_WRITE_FLUSH() tud_cdc_write_flush()
+#endif
+
 typedef struct {
   bool mounted;
   bool is_joystick;
@@ -42,8 +52,8 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
   if (!desc_report || !desc_len) {
     char const* const message =
       "[HID] Report descriptor unavailable; raw reports will be logged\r\n";
-    tud_cdc_write_str(message);
-    tud_cdc_write_flush();
+    JOYSTICK_CDC_WRITE_STR(message);
+    JOYSTICK_CDC_WRITE_FLUSH();
     return false;
   }
 
@@ -67,8 +77,8 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
                           "[HID] Not classified as joystick; collections=%u, descriptor=%u bytes\r\n",
                           report_count, desc_len);
     if (length > 0) {
-      tud_cdc_write(message, (uint32_t) length);
-      tud_cdc_write_flush();
+      JOYSTICK_CDC_WRITE(message, (uint32_t) length);
+      JOYSTICK_CDC_WRITE_FLUSH();
     }
 
     for (uint8_t i = 0; i < report_count; i++) {
@@ -76,10 +86,10 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
                                         "[HID] Usage page=0x%04x usage=0x%02x\r\n",
                                         report_info[i].usage_page, report_info[i].usage);
       if (usage_length > 0) {
-        tud_cdc_write(message, (uint32_t) usage_length);
+        JOYSTICK_CDC_WRITE(message, (uint32_t) usage_length);
       }
     }
-    tud_cdc_write_flush();
+    JOYSTICK_CDC_WRITE_FLUSH();
     return false;
   }
 
@@ -91,8 +101,8 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
                               dev_addr, instance, joystick_usage_name(joystick_usage),
                               report_count);
   if (length > 0) {
-    tud_cdc_write(message, (uint32_t) length);
-    tud_cdc_write_flush();
+    JOYSTICK_CDC_WRITE(message, (uint32_t) length);
+    JOYSTICK_CDC_WRITE_FLUSH();
   }
 
   return true;
@@ -136,7 +146,7 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
   if (used > 0 && (size_t) used + 2 < sizeof(message)) {
     message[used++] = '\r';
     message[used++] = '\n';
-    tud_cdc_write(message, (uint32_t) used);
-    tud_cdc_write_flush();
+    JOYSTICK_CDC_WRITE(message, (uint32_t) used);
+    JOYSTICK_CDC_WRITE_FLUSH();
   }
 }

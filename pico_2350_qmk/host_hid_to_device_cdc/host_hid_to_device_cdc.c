@@ -282,6 +282,7 @@ void tud_cdc_rx_cb(uint8_t itf)
 {
 #if USB_PACKET_CAPTURE_DEBUG
   (void) itf;
+  capture_cdc_task();
   return;
 #else
   static char command[8];

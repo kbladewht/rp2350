@@ -115,18 +115,12 @@ static void make_response(uint16_t len) {
 }
 
 void capture_cdc_task(void) {
-    if (!tud_cdc_connected()) {
-        request_size = 0;
-        response_size = 0;
-        response_sent = 0;
-        return;
-    }
-
     /* Wait for CDC TX space before consuming more commands. TinyUSB's RX
      * FIFO retains subsequent bytes while a response is partially queued. */
     if (response_sent < response_size) {
         response_sent += tud_cdc_write(response + response_sent,
                                        response_size - response_sent);
+        tud_cdc_write_flush();
         if (response_sent < response_size) return;
     }
 
