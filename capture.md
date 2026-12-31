@@ -4,7 +4,7 @@
 
 ## 功能说明
 
-捕获固件通过 PIO/DMA 在 Waveshare RP2350-USB-A 的 PIO-USB GPIO12/13 上采样 D+、D−，采样结果通过板上的原生 USB CDC 端口发送给浏览器抓包界面。抓包界面支持：
+捕获固件通过 PIO/DMA 在自定义 RP2040 的 PIO-USB GPIO11/12 上采样 D+、D−，采样结果通过板上的原生 USB CDC 端口发送给浏览器抓包界面。抓包界面支持：
 
 - 查看原始 D+ / D− 波形
 - 解码 USB packet 和 transaction
@@ -66,8 +66,8 @@ out/usb_device-pico.uf2
 切换普通固件和捕获固件时，建议重新运行对应命令；构建脚本会重新配置
 `USB_PACKET_CAPTURE_DEBUG`。
 
-构建脚本现在使用 `PICO_BOARD=waveshare_rp2350_usb_a`，不要再使用通用
-`PICO_BOARD=pico`。该板卡定义的 PIO-USB D+ 为 GPIO12，D− 为 GPIO13。
+构建脚本使用 `PICO_BOARD=pico` 和 RP2040 平台。自定义板的 PIO-USB
+D+ 为 GPIO11，D− 为 GPIO12。
 
 ## 烧录
 
@@ -135,7 +135,7 @@ http://localhost:8000/?debug=1
 ## 抓包操作
 
 1. 将捕获固件烧录到板子。
-2. 确保 PIO-USB 口（GPIO12/13）连接目标 USB 设备。
+2. 确保 PIO-USB 口（GPIO11/12）连接目标 USB 设备。
 3. 打开抓包页面并点击 **Connect**。
 4. 在串口选择框中选择板子的 CDC 串口。
 5. 点击 **Arm** 或 **Resume**。
@@ -171,8 +171,8 @@ http://localhost:8000/?debug=1
 
 默认 PIO-USB 引脚配置为：
 
-- D+：GPIO12
-- D−：GPIO13
+- D+：GPIO11
+- D−：GPIO12
 
 采样以 48 MHz 捕获 Full Speed，以 6 MHz 捕获 Low Speed。
 
@@ -185,7 +185,7 @@ http://localhost:8000/?debug=1
 - 如果抓包页面连接后没有数据，先确认：
   1. 当前烧录的是 `usb_device-pico-capture.uf2`
   2. 页面选择的是板子的 CDC 串口，而不是其他 COM 口
-  3. 目标设备连接在 PIO-USB 的 GPIO12/13 口
+  3. 目标设备连接在 PIO-USB 的 GPIO11/12 口
   4. 目标设备插入或操作发生在 **Arm** 后
 
 ## 相关源码
