@@ -5,12 +5,15 @@ set -euo pipefail
 # ./build_usb_device40.sh --flash
 # ./build_usb_device40.sh --flash --timeout 60
 
+# ./build_usb_device40.sh --clean
+# ./build_usb_device40.sh --flash
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 SDK="$ROOT/pico-sdk"
-TC="${ARM_TOOLCHAIN_PATH:-/opt/qmk}"
+TC="${ARM_TOOLCHAIN_PATH:-}"
 SRC="$ROOT/pico_2350_qmk"
-BUILD="$ROOT/build/qmk_pico_rp2040"
+BUILD="${PICO_BUILD_DIR:-$ROOT/build/pico_rp2040}"
 OUT="$ROOT/out"
 UF2="$OUT/usb_device-pico.uf2"
 CLEAN=0
@@ -104,13 +107,28 @@ to_win() {
 
 find_toolchain() {
   local candidate
-  for candidate in "$TC" "$HOME/.pico-sdk/toolchain/"* "$ROOT"/arm-gnu-toolchain-*; do
+  if [ -n "$TC" ]; then
+    [ -x "$(to_win "$TC")/bin/arm-none-eabi-gcc" ] ||
+      [ -x "$TC/bin/arm-none-eabi-gcc" ] || {
+        echo "ERROR: ARM toolchain not found at ARM_TOOLCHAIN_PATH=$TC" >&2
+        return 1
+      }
+    printf '%s\n' "$TC"
+    return 0
+  fi
+
+  if command -v arm-none-eabi-gcc >/dev/null 2>&1; then
+    dirname "$(dirname "$(command -v arm-none-eabi-gcc)")"
+    return 0
+  fi
+
+  for candidate in "$HOME/.pico-sdk/toolchain/"* "$ROOT"/arm-gnu-toolchain-* /opt/qmk; do
     [ -x "$(to_win "$candidate")/bin/arm-none-eabi-gcc" ] || [ -x "$candidate/bin/arm-none-eabi-gcc" ] || continue
     printf '%s\n' "$candidate"
     return 0
   done
-  command -v arm-none-eabi-gcc >/dev/null 2>&1 &&
-    dirname "$(dirname "$(command -v arm-none-eabi-gcc)")"
+
+  return 1
 }
 
 TC="$(find_toolchain)" || {

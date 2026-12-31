@@ -13,16 +13,11 @@ target_sources(${target_name} PRIVATE
   "${host_source_dir}/joystick_hid.c"
   "${host_source_dir}/rgb_led.c"
   "${host_source_dir}/usb_descriptors.c"
-  "${host_source_dir}/pio_usb_host_compat.c"
   "${pio_usb_dcd}"
   "${pio_usb_hcd}"
 )
 
 pico_generate_pio_header(${target_name} "${ws2812_pio}")
-
-set_source_files_properties("${pio_usb_hcd}" PROPERTIES
-  COMPILE_OPTIONS "-include;${host_source_dir}/pio_usb_host_compat.h"
-)
 
 target_compile_definitions(${target_name} PRIVATE PIO_USB_USE_TINYUSB)
 if(PICO_PLATFORM STREQUAL "rp2040")
