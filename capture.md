@@ -233,6 +233,13 @@ HID=0x4004）。如果设备管理器看到的是 `PID_4009` 或其他 PID，说
 HID。若源 gamepad 的报告长度或字段布局不是 TinyUSB 标准的 11 字节格式，
 仍需要按该设备的实际 report descriptor 做字段映射。
 
+当前实现还会把标准 hat 字段中超出 1~8 的值归一化为
+`GAMEPAD_HAT_CENTERED`（0），避免源设备使用 15 表示未按方向时，Windows
+忽略或拒绝整个游戏控制器报告。
+
+为避免 native USB 端点忙时直接丢弃报告，当前实现会保留最新一份标准
+gamepad report，并在 `joystick_hid_task()` 中等待 `tud_hid_n_ready(1)` 后再发送。
+
 ## 注意事项
 
 - 捕获固件会屏蔽普通模式的文本心跳、连接状态和 HID 日志，CDC 端口用于二进制抓包协议。

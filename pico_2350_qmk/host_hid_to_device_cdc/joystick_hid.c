@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "hardware/sync.h"
 #include "pico/time.h"
 #include "tusb.h"
 
@@ -23,6 +24,21 @@ typedef struct {
 } joystick_interface_t;
 
 static joystick_interface_t joystick_interfaces[CFG_TUH_HID];
+static hid_gamepad_report_t pending_gamepad_report;
+static volatile bool pending_gamepad_report_ready;
+
+void joystick_hid_task(void)
+{
+  if (!pending_gamepad_report_ready || !tud_hid_n_ready(1)) {
+    return;
+  }
+
+  hid_gamepad_report_t report;
+  memcpy(&report, &pending_gamepad_report, sizeof(report));
+  __dmb();
+  pending_gamepad_report_ready = false;
+  (void) tud_hid_n_report(1, 0, &report, sizeof(report));
+}
 
 static const char* joystick_usage_name(uint8_t usage)
 {
@@ -123,14 +139,15 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     return;
   }
 
-  if (len == sizeof(hid_gamepad_report_t) &&
-      tud_hid_n_ready(1)) {
+  if (len == sizeof(hid_gamepad_report_t)) {
     hid_gamepad_report_t normalized = {0};
     memcpy(&normalized, report, sizeof(normalized));
     normalized.hat = normalized.hat == 0 || normalized.hat > 8
                        ? GAMEPAD_HAT_CENTERED
                        : normalized.hat;
-    (void) tud_hid_n_report(1, 0, &normalized, sizeof(normalized));
+    pending_gamepad_report = normalized;
+    __dmb();
+    pending_gamepad_report_ready = true;
   }
 
   uint32_t const now_ms = to_ms_since_boot(get_absolute_time());

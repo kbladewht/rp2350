@@ -231,6 +231,7 @@ int main(void) {
 #else
     tud_task(); // tinyusb device task
 #endif
+    joystick_hid_task();
     rgb_led_task();
     PICO_CDC_WRITE_FLUSH();
   }
