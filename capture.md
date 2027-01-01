@@ -253,6 +253,14 @@ gamepad descriptor 也应使用对应的 Report ID 和 5 个轴、hat、16 个�
 native HID outbound report 与源设备 payload 保持一致：Report ID 75 后面发送
 8 字节 payload，不要再发送标准 11 字节 `hid_gamepad_report_t` 结构。
 
+源设备低两位按钮映射为 HID 按钮 5/6：源 bit0 映射到 HID bit4，源 bit1
+映射到 HID bit5，其他源按钮位保持原位。Windows 的 joy.cpl 不应再把这两个
+按钮显示为按钮 1/2。
+
+由于源设备空闲 Z 轴原始值稳定为约 0x82（130），而不是标准中心 0x7F，
+透传时对 Z 轴减去该硬件中心偏移，避免 joy.cpl 在未操作时显示 Axis2 为
+-0.99。该校准只作用于 Z轴；若设备型号或固件不同，应重新测量空闲值。
+
 串口中的高频 `[joystick 1:0]` 原始报告日志已关闭，保留 mount、heartbeat、
 device/host 状态和 HID descriptor 诊断，避免日志淹没实际问题。
 

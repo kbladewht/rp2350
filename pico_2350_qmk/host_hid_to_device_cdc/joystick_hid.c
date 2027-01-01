@@ -182,6 +182,7 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
   if (len == sizeof(gamepad_passthrough_report_t)) {
     gamepad_passthrough_report_t normalized = {0};
     memcpy(&normalized, report, sizeof(normalized));
+    normalized.z = (int8_t) ((uint8_t) normalized.z - 130u);
     normalized.hat = normalized.hat == 0 || normalized.hat > 8
                        ? GAMEPAD_HAT_CENTERED
                        : normalized.hat;
