@@ -202,6 +202,37 @@ USB 2.0 主机端和设备端的典型电气要求如下：
 
 采样以 48 MHz 捕获 Full Speed，以 6 MHz 捕获 Low Speed。
 
+### Gamepad / joystick 的抓包与正常使用区别
+
+抓包成功只证明 PIO-USB 主机端收到了合法的 USB 数据，不代表板子已经把 gamepad
+透传成 Windows 可用的 gamepad。
+
+- 当前固件的 PIO-USB 端会枚举 HID、解析 report descriptor，并把 joystick/gamepad
+  的原始报告打印到 CDC 日志。
+- 当前固件面向 PC 的原生 USB 设备只声明了 keyboard HID；配置中没有 gamepad
+  HID report descriptor，也没有把输入报告映射到 native USB 的 gamepad endpoint。
+- 因此抓包看到合法的 IN -> DATA1 -> ACK 可以正常，但连接到 PC 的设备仍可能只
+  是 keyboard HID，摇杆不会被 Windows 当作 gamepad 使用。
+- 如果需要让摇杆在 PC 上正常使用，应在 native USB 侧增加 gamepad HID descriptor，
+  并把 PIO-USB 收到的 report 转发到对应 native HID endpoint；仅抓包或打印日志
+  不会实现透传。
+
+当前固件已新增 native USB gamepad HID interface，并在收到 11 字节
+`hid_gamepad_report_t` 时转发到第二个 HID interface。仍需使用最新抓包 UF2
+重新烧录并重新枚举设备：
+
+```bash
+./build_usb_device40.sh --capture --flash
+```
+
+注意：本工程当前 gamepad 描述符预期为 `VID_CAFE&PID_4005`（CDC=0x4001、
+HID=0x4004）。如果设备管理器看到的是 `PID_4009` 或其他 PID，说明当前枚举的
+不是这个最新固件；请先确认串口和板子唯一且完全拔插后重新枚举。
+
+重新枚举后，Windows 设备管理器应同时看到原有 keyboard HID 和新增的 gamepad
+HID。若源 gamepad 的报告长度或字段布局不是 TinyUSB 标准的 11 字节格式，
+仍需要按该设备的实际 report descriptor 做字段映射。
+
 ## 注意事项
 
 - 捕获固件会屏蔽普通模式的文本心跳、连接状态和 HID 日志，CDC 端口用于二进制抓包协议。

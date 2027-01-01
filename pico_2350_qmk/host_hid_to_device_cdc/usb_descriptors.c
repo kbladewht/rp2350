@@ -79,9 +79,16 @@ uint8_t const desc_hid_keyboard_report[] =
   TUD_HID_REPORT_DESC_KEYBOARD()
 };
 
+uint8_t const desc_hid_gamepad_report[] =
+{
+  TUD_HID_REPORT_DESC_GAMEPAD()
+};
+
 uint8_t const * tud_hid_descriptor_report_cb(uint8_t instance)
 {
-  return instance == 0 ? desc_hid_keyboard_report : NULL;
+  if (instance == 0) return desc_hid_keyboard_report;
+  if (instance == 1) return desc_hid_gamepad_report;
+  return NULL;
 }
 
 //--------------------------------------------------------------------+
@@ -92,16 +99,19 @@ enum
 {
   ITF_NUM_CDC = 0,
   ITF_NUM_CDC_DATA,
-  ITF_NUM_HID,
+  ITF_NUM_HID_KEYBOARD,
+  ITF_NUM_HID_GAMEPAD,
   ITF_NUM_TOTAL
 };
 
 #define EPNUM_CDC_NOTIF   0x81
 #define EPNUM_CDC_OUT     0x02
 #define EPNUM_CDC_IN      0x82
-#define EPNUM_HID         0x83
+#define EPNUM_HID_KEYBOARD 0x83
+#define EPNUM_HID_GAMEPAD  0x84
 
-#define CONFIG_TOTAL_LEN    (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_HID_DESC_LEN)
+#define CONFIG_TOTAL_LEN    (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + \
+                             TUD_HID_DESC_LEN + TUD_HID_DESC_LEN)
 
 // full speed configuration
 uint8_t const desc_fs_configuration[] =
@@ -111,8 +121,11 @@ uint8_t const desc_fs_configuration[] =
 
   // Interface number, string index, EP notification address and size, EP data address (out, in) and size.
   TUD_CDC_DESCRIPTOR(ITF_NUM_CDC, 4, EPNUM_CDC_NOTIF, 8, EPNUM_CDC_OUT, EPNUM_CDC_IN, 64),
-  TUD_HID_DESCRIPTOR(ITF_NUM_HID, 5, HID_ITF_PROTOCOL_KEYBOARD,
-                     sizeof(desc_hid_keyboard_report), EPNUM_HID,
+  TUD_HID_DESCRIPTOR(ITF_NUM_HID_KEYBOARD, 5, HID_ITF_PROTOCOL_KEYBOARD,
+                     sizeof(desc_hid_keyboard_report), EPNUM_HID_KEYBOARD,
+                     CFG_TUD_HID_EP_BUFSIZE, 10),
+  TUD_HID_DESCRIPTOR(ITF_NUM_HID_GAMEPAD, 6, HID_ITF_PROTOCOL_NONE,
+                     sizeof(desc_hid_gamepad_report), EPNUM_HID_GAMEPAD,
                      CFG_TUD_HID_EP_BUFSIZE, 10),
 };
 

@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 
 #include "pico/time.h"
 #include "tusb.h"
@@ -122,6 +123,16 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     return;
   }
 
+  if (len == sizeof(hid_gamepad_report_t) &&
+      tud_hid_n_ready(1)) {
+    hid_gamepad_report_t normalized = {0};
+    memcpy(&normalized, report, sizeof(normalized));
+    normalized.hat = normalized.hat == 0 || normalized.hat > 8
+                       ? GAMEPAD_HAT_CENTERED
+                       : normalized.hat;
+    (void) tud_hid_n_report(1, 0, &normalized, sizeof(normalized));
+  }
+
   uint32_t const now_ms = to_ms_since_boot(get_absolute_time());
   if (now_ms - joystick_interfaces[instance].last_report_log_ms < 250) {
     return;
@@ -149,4 +160,5 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     JOYSTICK_CDC_WRITE(message, (uint32_t) used);
     JOYSTICK_CDC_WRITE_FLUSH();
   }
+
 }
