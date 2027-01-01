@@ -23,10 +23,10 @@ typedef struct {
 } joystick_interface_t;
 
 static joystick_interface_t joystick_interfaces[CFG_TUH_HID];
-static uint8_t pending_descriptor[CFG_TUH_ENUMERATION_BUFSIZE];
-static uint16_t pending_descriptor_len;
-static uint32_t pending_descriptor_dump_ms;
-static uint8_t pending_descriptor_dumps;
+static volatile uint8_t pending_descriptor[CFG_TUH_ENUMERATION_BUFSIZE];
+static volatile uint16_t pending_descriptor_len;
+static volatile uint32_t pending_descriptor_dump_ms;
+static volatile uint8_t pending_descriptor_dumps;
 typedef struct {
   uint8_t x;
   uint8_t y;
@@ -132,7 +132,7 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
 #if !USB_PACKET_CAPTURE_DEBUG
   pending_descriptor_len = desc_len > sizeof(pending_descriptor)
                              ? sizeof(pending_descriptor) : desc_len;
-  memcpy(pending_descriptor, desc_report, pending_descriptor_len);
+  memcpy((void *) pending_descriptor, desc_report, pending_descriptor_len);
   pending_descriptor_dumps = 2;
   pending_descriptor_dump_ms = to_ms_since_boot(get_absolute_time()) + 5000;
 #endif
