@@ -218,32 +218,24 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
 
   if (len >= 8) {
     gamepad_passthrough_report_t normalized = {0};
-    hid_usage_lookup_t x = hid_descriptor_find_usage(0x00010030);
-    hid_usage_lookup_t y = hid_descriptor_find_usage(0x00010031);
-    hid_usage_lookup_t rz = hid_descriptor_find_usage(0x00010035);
-    hid_usage_lookup_t rx = hid_descriptor_find_usage(0x00010033);
-    hid_usage_lookup_t hat = hid_descriptor_find_usage(0x00010039);
+    hid_usage_lookup_t x_usage = hid_descriptor_find_usage(0x00010030);
     uint16_t report_offset = 0;
-    if (len > 0 && x.valid && x.usage.report_id != 0 &&
-        report[0] == x.usage.report_id) report_offset = 1;
+    if (x_usage.valid && x_usage.usage.report_id != 0 &&
+        report[0] == x_usage.usage.report_id) report_offset = 1;
 
-    if (x.valid) normalized.x = (uint8_t) hid_descriptor_read_usage(
-      report + report_offset, len - report_offset, &x.usage);
-    if (y.valid) normalized.y = (uint8_t) hid_descriptor_read_usage(
-      report + report_offset, len - report_offset, &y.usage);
-    if (rz.valid) normalized.rz = (uint8_t) hid_descriptor_read_usage(
-      report + report_offset, len - report_offset, &rz.usage);
-    if (rx.valid) normalized.rx = (uint8_t) hid_descriptor_read_usage(
-      report + report_offset, len - report_offset, &rx.usage);
-    if (hat.valid) normalized.hat = (uint8_t) hid_descriptor_read_usage(
-      report + report_offset, len - report_offset, &hat.usage);
+    uint8_t const *data = report + report_offset;
+    uint16_t const data_len = len - report_offset;
+    normalized.x = data[0];
+    normalized.y = data[1];
+    normalized.rz = data[3];
+    normalized.rx = data[4];
+    normalized.hat = data[5];
 
     for (uint16_t button = 1; button <= 16; button++) {
       hid_usage_lookup_t usage =
         hid_descriptor_find_usage(0x00090000 | button);
       if (usage.valid &&
-          hid_descriptor_read_usage(report + report_offset,
-                                    len - report_offset, &usage.usage)) {
+          hid_descriptor_read_usage(data, data_len, &usage.usage)) {
         normalized.buttons |= (uint16_t) 1 << (button - 1);
       }
     }
