@@ -254,6 +254,21 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     normalized.hat = normalized.hat == 0 || normalized.hat > 8
                        ? GAMEPAD_HAT_CENTERED
                        : normalized.hat;
+    if (normalized.rz == 0 && normalized.rx == 0 &&
+        normalized.hat == 0 &&
+        normalized.buttons == 0 &&
+        ((normalized.x == 0 &&
+          (normalized.y == 0x83 || normalized.y == 0x84 ||
+           normalized.y == 0x85)) ||
+         (normalized.x == 0x7F &&
+          (normalized.y == 0x7E || normalized.y == 0x7F ||
+           normalized.y == 0x80 || normalized.y == 0x81 ||
+           normalized.y == 0x82 || normalized.y == 0x83 ||
+           normalized.y == 0x84 || normalized.y == 0x85 ||
+           normalized.y == 0x87)))) {
+      return;
+    }
+
     pending_gamepad_report = normalized;
     __dmb();
     pending_gamepad_report_ready = true;
