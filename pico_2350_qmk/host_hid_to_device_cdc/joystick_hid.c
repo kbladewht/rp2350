@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "hardware/sync.h"
+#include "pico/time.h"
 #include "tusb.h"
 
 #include "joystick_hid.h"
@@ -22,6 +23,10 @@ typedef struct {
 } joystick_interface_t;
 
 static joystick_interface_t joystick_interfaces[CFG_TUH_HID];
+static uint8_t pending_descriptor[CFG_TUH_ENUMERATION_BUFSIZE];
+static uint16_t pending_descriptor_len;
+static uint32_t pending_descriptor_dump_ms;
+static uint8_t pending_descriptor_dumps;
 typedef struct {
   uint8_t x;
   uint8_t y;
@@ -51,6 +56,43 @@ void joystick_hid_task(void)
   if (tud_hid_n_report(1, 75, &report, sizeof(report))) {
     pending_gamepad_report_ready = false;
   }
+}
+
+void joystick_hid_dump_pending(void)
+{
+  if (!pending_descriptor_dumps ||
+      (int32_t)(to_ms_since_boot(get_absolute_time()) -
+                pending_descriptor_dump_ms) < 0) {
+    return;
+  }
+
+  char header[64];
+  int const header_len = snprintf(header, sizeof(header),
+                                  "[HID] report descriptor %u bytes:",
+                                  pending_descriptor_len);
+  if (header_len > 0) {
+    JOYSTICK_CDC_WRITE(header, (uint32_t) header_len);
+  }
+
+  char bytes[96];
+  size_t used = 0;
+  for (uint16_t i = 0; i < pending_descriptor_len; i++) {
+    int const written = snprintf(bytes + used, sizeof(bytes) - used,
+                                 " %02X", pending_descriptor[i]);
+    if (written < 0) break;
+    used += (size_t) written;
+    if (used >= sizeof(bytes) - 4 ||
+        i + 1 == pending_descriptor_len) {
+      JOYSTICK_CDC_WRITE(bytes, (uint32_t) used);
+      used = 0;
+    }
+  }
+  JOYSTICK_CDC_WRITE_STR("\r\n");
+  JOYSTICK_CDC_WRITE_FLUSH();
+
+  pending_descriptor_dumps--;
+  pending_descriptor_dump_ms = to_ms_since_boot(get_absolute_time()) + 5000;
+  if (!pending_descriptor_dumps) pending_descriptor_len = 0;
 }
 
 static const char* joystick_usage_name(uint8_t usage)
@@ -88,28 +130,11 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
   }
 
 #if !USB_PACKET_CAPTURE_DEBUG
-  char descriptor_message[768];
-  int descriptor_used = snprintf(descriptor_message,
-                                 sizeof(descriptor_message),
-                                 "[HID] report descriptor %u bytes:",
-                                 desc_len);
-  for (uint16_t i = 0; i < desc_len &&
-       descriptor_used > 0 &&
-       (size_t) descriptor_used < sizeof(descriptor_message) - 4; i++) {
-    int const written = snprintf(descriptor_message + descriptor_used,
-                                 sizeof(descriptor_message) -
-                                   (size_t) descriptor_used,
-                                 " %02X", desc_report[i]);
-    if (written < 0) break;
-    descriptor_used += written;
-  }
-  if (descriptor_used > 0 &&
-      (size_t) descriptor_used + 2 < sizeof(descriptor_message)) {
-    descriptor_message[descriptor_used++] = '\r';
-    descriptor_message[descriptor_used++] = '\n';
-    JOYSTICK_CDC_WRITE(descriptor_message, (uint32_t) descriptor_used);
-    JOYSTICK_CDC_WRITE_FLUSH();
-  }
+  pending_descriptor_len = desc_len > sizeof(pending_descriptor)
+                             ? sizeof(pending_descriptor) : desc_len;
+  memcpy(pending_descriptor, desc_report, pending_descriptor_len);
+  pending_descriptor_dumps = 2;
+  pending_descriptor_dump_ms = to_ms_since_boot(get_absolute_time()) + 5000;
 #endif
 
   tuh_hid_report_info_t report_info[8];
@@ -187,8 +212,6 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     normalized.hat = report[5];
     normalized.buttons = (uint16_t) report[6] |
                          ((uint16_t) report[7] << 8);
-    normalized.buttons = (normalized.buttons & ~(uint16_t) 0x003fu) |
-                         ((normalized.buttons & 0x0003u) << 4);
     normalized.hat = normalized.hat == 0 || normalized.hat > 8
                        ? GAMEPAD_HAT_CENTERED
                        : normalized.hat;

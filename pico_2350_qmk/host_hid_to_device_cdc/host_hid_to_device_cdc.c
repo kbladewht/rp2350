@@ -232,6 +232,7 @@ int main(void) {
     tud_task(); // tinyusb device task
 #endif
     joystick_hid_task();
+    joystick_hid_dump_pending();
     rgb_led_task();
     PICO_CDC_WRITE_FLUSH();
   }
