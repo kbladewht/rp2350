@@ -24,7 +24,17 @@ typedef struct {
 } joystick_interface_t;
 
 static joystick_interface_t joystick_interfaces[CFG_TUH_HID];
-static hid_gamepad_report_t pending_gamepad_report;
+typedef struct TU_ATTR_PACKED {
+  int8_t x;
+  int8_t y;
+  int8_t z;
+  int8_t rz;
+  int8_t rx;
+  uint8_t hat;
+  uint16_t buttons;
+} gamepad_passthrough_report_t;
+
+static gamepad_passthrough_report_t pending_gamepad_report;
 static volatile bool pending_gamepad_report_ready;
 
 void joystick_hid_task(void)
@@ -36,8 +46,9 @@ void joystick_hid_task(void)
   hid_gamepad_report_t report;
   memcpy(&report, &pending_gamepad_report, sizeof(report));
   __dmb();
-  pending_gamepad_report_ready = false;
-  (void) tud_hid_n_report(1, 0, &report, sizeof(report));
+  if (tud_hid_n_report(1, 75, &report, sizeof(report))) {
+    pending_gamepad_report_ready = false;
+  }
 }
 
 static const char* joystick_usage_name(uint8_t usage)
@@ -73,6 +84,31 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
     JOYSTICK_CDC_WRITE_FLUSH();
     return false;
   }
+
+#if !USB_PACKET_CAPTURE_DEBUG
+  char descriptor_message[768];
+  int descriptor_used = snprintf(descriptor_message,
+                                 sizeof(descriptor_message),
+                                 "[HID] report descriptor %u bytes:",
+                                 desc_len);
+  for (uint16_t i = 0; i < desc_len &&
+       descriptor_used > 0 &&
+       (size_t) descriptor_used < sizeof(descriptor_message) - 4; i++) {
+    int const written = snprintf(descriptor_message + descriptor_used,
+                                 sizeof(descriptor_message) -
+                                   (size_t) descriptor_used,
+                                 " %02X", desc_report[i]);
+    if (written < 0) break;
+    descriptor_used += written;
+  }
+  if (descriptor_used > 0 &&
+      (size_t) descriptor_used + 2 < sizeof(descriptor_message)) {
+    descriptor_message[descriptor_used++] = '\r';
+    descriptor_message[descriptor_used++] = '\n';
+    JOYSTICK_CDC_WRITE(descriptor_message, (uint32_t) descriptor_used);
+    JOYSTICK_CDC_WRITE_FLUSH();
+  }
+#endif
 
   tuh_hid_report_info_t report_info[8];
   uint8_t const report_count = tuh_hid_parse_report_descriptor(
@@ -139,8 +175,8 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     return;
   }
 
-  if (len == sizeof(hid_gamepad_report_t)) {
-    hid_gamepad_report_t normalized = {0};
+  if (len == sizeof(gamepad_passthrough_report_t)) {
+    gamepad_passthrough_report_t normalized = {0};
     memcpy(&normalized, report, sizeof(normalized));
     normalized.hat = normalized.hat == 0 || normalized.hat > 8
                        ? GAMEPAD_HAT_CENTERED

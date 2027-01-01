@@ -240,6 +240,12 @@ HID。若源 gamepad 的报告长度或字段布局不是 TinyUSB 标准的 11 �
 为避免 native USB 端点忙时直接丢弃报告，当前实现会保留最新一份标准
 gamepad report，并在 `joystick_hid_task()` 中等待 `tud_hid_n_ready(1)` 后再发送。
 
+native HID 提交失败时不会清除 pending report；只有 `tud_hid_n_report()`
+成功时才标记为已发送，下一轮 core0 task 会继续重试。
+
+Gamepad HID interface 的 iInterface 字符串已单独定义为索引 6，避免接口描述符
+引用不存在的字符串。
+
 ## 注意事项
 
 - 捕获固件会屏蔽普通模式的文本心跳、连接状态和 HID 日志，CDC 端口用于二进制抓包协议。
