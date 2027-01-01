@@ -223,7 +223,6 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     normalized.hat = report[5];
     normalized.buttons = (uint16_t) report[6] |
                          ((uint16_t) report[7] << 8);
-    normalized.buttons &= ~(uint16_t) (GAMEPAD_BUTTON_14 | GAMEPAD_BUTTON_15);
     normalized.hat = normalized.hat == 0 || normalized.hat > 8
                        ? GAMEPAD_HAT_CENTERED
                        : normalized.hat;

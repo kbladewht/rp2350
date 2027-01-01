@@ -353,6 +353,13 @@ descriptor：无 Report ID、5轴、1字节 hat（含 padding）、12按钮、8�
 
 ## 注意事项
 
+- PIO-USB host 的报告处理没有按“只有前 8 字节有效”过滤：只要收到报告，
+  `joystick_hid_process_report()` 就会把全部可用字节交给映射逻辑。
+- 原始 host HID 报告不会被裁掉为只有前 8 字节；超过 8 字节时也不会丢弃
+  后续字段，当前 8 字节映射只读取前 8 字节。
+- 如果源设备使用多个 HID interface 或 report ID，当前回调按 TinyUSB
+  `instance` 分别调用；没有统一丢弃某个 instance 的逻辑。
+
 - 捕获固件会屏蔽普通模式的文本心跳、连接状态和 HID 日志，CDC 端口用于二进制抓包协议。
 - 如果抓包固件没有响应，重新烧录最新的 `usb_device-pico-capture.uf2`；CDC 协议处理已不再要求端口先报告 DTR/connected。
 - 不要在抓包固件运行时把串口终端当普通文本日志使用。
