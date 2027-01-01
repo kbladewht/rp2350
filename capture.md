@@ -253,6 +253,42 @@ gamepad descriptor 也应使用对应的 Report ID 和 5 个轴、hat、16 个�
 native HID outbound report 与源设备 payload 保持一致：Report ID 75 后面发送
 8 字节 payload，不要再发送标准 11 字节 `hid_gamepad_report_t` 结构。
 
+当前设备不声明独立 Z轴；native HID descriptor 已改为 4 个轴
+（X、Y、Rz、Rx）并保留 hat 和 16 个按键。源报告 byte2 不再映射为 Z轴，
+而是忽略。这样可避免未使用的 Z轴在 joy.cpl 中自漂移。
+
+末字节 `C0` 是按钮位图的高字节，不是 D-pad 或摇杆位置。只要 source
+hat 字段为 0 或非 1~8 的值，native HID 会输出 hat centered，不会把右下角
+当成最大值。
+
+当前设备的轴范围是无符号 `0~255`，中心为 `0x7F`。native HID
+descriptor 已改为 logical/physical 0~255，不能再使用有符号 `-127~127`
+范围，否则 Windows 会把 `0x7F` 当成最大值。
+
+回中值：
+
+- 源设备原始轴字节：`0x7F`
+- Windows joy.cpl 显示：应为 `0.00`
+- 不应把 `0x7F` 当作 +127 或直接当作最大值
+
+为避免 Windows 缓存旧 HID descriptor，当前 native USB 已改为
+`VID_CAFE&PID_400A`。重新烧录后必须完全拔插板子 native USB，不能只按
+RESET；重新枚举后应出现新的 `PID_400A&MI_03` gamepad。
+
+回中问题应看前四个轴字节，不看末尾按钮字节。日志中的
+`7F 7F 7F 7F 00 30 C0` 表示两轴已回到 0x7F，hat 为 0，只有按钮位图变化；
+不是摇杆未回中。
+
+参考 OpenStickCommunity/GP2040-CE：
+
+- 标准 HID gamepad 使用 32 个按钮、4 个 8-bit 轴（X/Y/Z/Rz）和 4-bit hat。
+- GP2040-CE 的内部报告按 X/Y/Rx/Ry 的高字节排列，再映射到 HID；它不会
+  把未知的源设备字节直接套用标准模板。
+- 对当前设备，已确认实际需要的是 4 个轴（X/Y/Rz/Rx）、16 个按钮和 hat，
+  源报告 byte2 不映射为 Z轴。
+- 因此不能用 GP2040-CE 的某个专用控制器驱动直接套到这台设备；必须以源设备
+  的 report descriptor 和实际报告字节为准。
+
 源设备低两位按钮映射为 HID 按钮 5/6：源 bit0 映射到 HID bit4，源 bit1
 映射到 HID bit5，其他源按钮位保持原位。Windows 的 joy.cpl 不应再把这两个
 按钮显示为按钮 1/2。

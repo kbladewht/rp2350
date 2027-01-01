@@ -23,17 +23,16 @@ typedef struct {
 
 static joystick_interface_t joystick_interfaces[CFG_TUH_HID];
 typedef struct {
-  int8_t x;
-  int8_t y;
-  int8_t z;
-  int8_t rz;
-  int8_t rx;
+  uint8_t x;
+  uint8_t y;
+  uint8_t rz;
+  uint8_t rx;
   uint8_t hat;
   uint16_t buttons;
 } __attribute__((packed)) gamepad_passthrough_report_t;
 
-static_assert(sizeof(gamepad_passthrough_report_t) == 8,
-              "gamepad passthrough report must match the 8-byte source report");
+static_assert(sizeof(gamepad_passthrough_report_t) == 7,
+              "gamepad passthrough report must match mapped payload");
 
 static gamepad_passthrough_report_t pending_gamepad_report;
 static volatile bool pending_gamepad_report_ready;
@@ -179,17 +178,20 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     return;
   }
 
-  if (len == sizeof(gamepad_passthrough_report_t)) {
+  if (len >= 8) {
     gamepad_passthrough_report_t normalized = {0};
-    memcpy(&normalized, report, sizeof(normalized));
-    normalized.z = (int8_t) ((uint8_t) normalized.z - 130u);
+    normalized.x = report[0];
+    normalized.y = report[1];
+    normalized.rz = report[3];
+    normalized.rx = report[4];
+    normalized.hat = report[5];
+    normalized.buttons = (uint16_t) report[6] |
+                         ((uint16_t) report[7] << 8);
+    normalized.buttons = (normalized.buttons & ~(uint16_t) 0x003fu) |
+                         ((normalized.buttons & 0x0003u) << 4);
     normalized.hat = normalized.hat == 0 || normalized.hat > 8
                        ? GAMEPAD_HAT_CENTERED
                        : normalized.hat;
-    /* Source physical buttons 5/6 appear in source bits 0/1. Move them to
-       HID buttons 5/6 (bit 4/5), not HID buttons 1/2. */
-    normalized.buttons = (normalized.buttons & ~(uint16_t) 0x003fu) |
-                         ((normalized.buttons & 0x0003u) << 4);
     pending_gamepad_report = normalized;
     __dmb();
     pending_gamepad_report_ready = true;
@@ -199,12 +201,11 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
                sizeof(normalized)) != 0) {
       char message[96];
       int const length = snprintf(message, sizeof(message),
-                                  "[joystick %u:%u] %02X %02X %02X %02X %02X "
+                                  "[joystick %u:%u] %02X %02X %02X %02X "
                                   "%02X %02X %02X\r\n",
                                   dev_addr, instance,
                                   (uint8_t) normalized.x,
                                   (uint8_t) normalized.y,
-                                  (uint8_t) normalized.z,
                                   (uint8_t) normalized.rz,
                                   (uint8_t) normalized.rx,
                                   normalized.hat,
