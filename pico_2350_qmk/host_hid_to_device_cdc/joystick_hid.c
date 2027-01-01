@@ -28,6 +28,7 @@ static volatile uint8_t pending_descriptor[CFG_TUH_ENUMERATION_BUFSIZE];
 static volatile uint16_t pending_descriptor_len;
 static volatile uint32_t pending_descriptor_dump_ms;
 static volatile uint8_t pending_descriptor_dumps;
+// 与 native Gamepad 描述符的 7 字节 payload 顺序一致；Report ID 单独传给 TinyUSB。
 typedef struct {
   uint8_t x;
   uint8_t y;
@@ -54,6 +55,7 @@ void joystick_hid_task(void)
   gamepad_passthrough_report_t report;
   memcpy(&report, &pending_gamepad_report, sizeof(report));
   __dmb();
+  // TinyUSB 会在 payload 前自动添加 Report ID 75。
   if (tud_hid_n_report(1, 75, &report, sizeof(report))) {
     pending_gamepad_report_ready = false;
   }
@@ -220,28 +222,35 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     gamepad_passthrough_report_t normalized = {0};
     hid_usage_lookup_t x_usage = hid_descriptor_find_usage(0x00010030);
     uint16_t report_offset = 0;
+    // 带 Report ID 时先跳过首字节，后续偏移都相对于 payload。
     if (x_usage.valid && x_usage.usage.report_id != 0 &&
         report[0] == x_usage.usage.report_id) report_offset = 1;
 
     uint8_t const *data = report + report_offset;
     uint16_t const data_len = len - report_offset;
+    // 摇杆轴/方向输入沿用此前验证过的报告字节布局。
+    // data[0] 是 X 轴（左右），data[1] 是 Y 轴（上下）；
+    // data[3]/data[4] 是附加轴 RZ/RX，data[5] 是 Hat（十字方向帽），不是普通按键。
     normalized.x = data[0];
     normalized.y = data[1];
     normalized.rz = data[3];
     normalized.rx = data[4];
     normalized.hat = data[5];
 
+    // 普通按键从这里解析：按 descriptor 查找 Button 1 到 Button 16 的位位置。
     for (uint16_t button = 1; button <= 16; button++) {
       hid_usage_lookup_t usage =
         hid_descriptor_find_usage(0x00090000 | button);
       if (usage.valid &&
           hid_descriptor_read_usage(data, data_len, &usage.usage)) {
+        // Button 1 对应 bit 0，Button 16 对应 bit 15。
         normalized.buttons |= (uint16_t) 1 << (button - 1);
       }
     }
     normalized.hat = normalized.hat == 0 || normalized.hat > 8
                        ? GAMEPAD_HAT_CENTERED
                        : normalized.hat;
+    // 只隐藏这些噪声状态的串口日志；报告仍会入队并发送给 device。
     bool const suppress_log =
       normalized.rz == 0 && normalized.rx == 0 &&
       normalized.hat == 0 && normalized.buttons == 0 &&
