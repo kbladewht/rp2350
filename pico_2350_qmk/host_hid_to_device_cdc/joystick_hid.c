@@ -24,7 +24,7 @@ typedef struct {
 } joystick_interface_t;
 
 static joystick_interface_t joystick_interfaces[CFG_TUH_HID];
-typedef struct TU_ATTR_PACKED {
+typedef struct {
   int8_t x;
   int8_t y;
   int8_t z;
@@ -32,7 +32,10 @@ typedef struct TU_ATTR_PACKED {
   int8_t rx;
   uint8_t hat;
   uint16_t buttons;
-} gamepad_passthrough_report_t;
+} __attribute__((packed)) gamepad_passthrough_report_t;
+
+static_assert(sizeof(gamepad_passthrough_report_t) == 8,
+              "gamepad passthrough report must match the 8-byte source report");
 
 static gamepad_passthrough_report_t pending_gamepad_report;
 static volatile bool pending_gamepad_report_ready;
@@ -43,7 +46,7 @@ void joystick_hid_task(void)
     return;
   }
 
-  hid_gamepad_report_t report;
+  gamepad_passthrough_report_t report;
   memcpy(&report, &pending_gamepad_report, sizeof(report));
   __dmb();
   if (tud_hid_n_report(1, 75, &report, sizeof(report))) {

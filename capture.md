@@ -246,6 +246,16 @@ native HID 提交失败时不会清除 pending report；只有 `tud_hid_n_report
 Gamepad HID interface 的 iInterface 字符串已单独定义为索引 6，避免接口描述符
 引用不存在的字符串。
 
+若源设备的 report descriptor 是 Report ID 75 + 8 字节报告，native HID
+gamepad descriptor 也应使用对应的 Report ID 和 5 个轴、hat、16 个按键布局，
+不能沿用无 Report ID 的标准 11 字节 gamepad 模板。
+
+native HID outbound report 与源设备 payload 保持一致：Report ID 75 后面发送
+8 字节 payload，不要再发送标准 11 字节 `hid_gamepad_report_t` 结构。
+
+最新修正固件会发送与源设备一致的 8 字节 HID report payload，并在末尾发送
+实际的 16 位按键位图；不要再把标准 11 字节结构的额外 3 字节发送给 Windows。
+
 ## 注意事项
 
 - 捕获固件会屏蔽普通模式的文本心跳、连接状态和 HID 日志，CDC 端口用于二进制抓包协议。
