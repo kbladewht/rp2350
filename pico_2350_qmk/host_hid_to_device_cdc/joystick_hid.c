@@ -5,13 +5,14 @@
 #include "pico/time.h"
 #include "tusb.h"
 
-#include "joystick_hid.h"
 #include "hid_descriptor_parser.h"
+#include "joystick_hid.h"
+
 
 #if USB_PACKET_CAPTURE_DEBUG
-#define JOYSTICK_CDC_WRITE(...) ((void) 0)
-#define JOYSTICK_CDC_WRITE_STR(...) ((void) 0)
-#define JOYSTICK_CDC_WRITE_FLUSH() ((void) 0)
+#define JOYSTICK_CDC_WRITE(...) ((void)0)
+#define JOYSTICK_CDC_WRITE_STR(...) ((void)0)
+#define JOYSTICK_CDC_WRITE_FLUSH() ((void)0)
 #else
 #define JOYSTICK_CDC_WRITE(...) tud_cdc_write(__VA_ARGS__)
 #define JOYSTICK_CDC_WRITE_STR(...) tud_cdc_write_str(__VA_ARGS__)
@@ -28,7 +29,8 @@ static volatile uint8_t pending_descriptor[CFG_TUH_ENUMERATION_BUFSIZE];
 static volatile uint16_t pending_descriptor_len;
 static volatile uint32_t pending_descriptor_dump_ms;
 static volatile uint8_t pending_descriptor_dumps;
-// 与 native Gamepad 描述符的 7 字节 payload 顺序一致；Report ID 单独传给 TinyUSB。
+// 与 native Gamepad 描述符的 7 字节 payload 顺序一致；Report ID 单独传给
+// TinyUSB。
 typedef struct {
   uint8_t x;
   uint8_t y;
@@ -46,8 +48,7 @@ static volatile bool pending_gamepad_report_ready;
 static gamepad_passthrough_report_t last_logged_gamepad_report;
 static bool last_logged_gamepad_report_valid;
 
-void joystick_hid_task(void)
-{
+void joystick_hid_task(void) {
   if (!pending_gamepad_report_ready || !tud_hid_n_ready(1)) {
     return;
   }
@@ -61,8 +62,7 @@ void joystick_hid_task(void)
   }
 }
 
-void joystick_hid_dump_pending(void)
-{
+void joystick_hid_dump_pending(void) {
   if (!pending_descriptor_dumps ||
       (int32_t)(to_ms_since_boot(get_absolute_time()) -
                 pending_descriptor_dump_ms) < 0) {
@@ -70,30 +70,31 @@ void joystick_hid_dump_pending(void)
   }
 
   char line[96];
-  int const header_len = snprintf(line, sizeof(line),
-                                  "[HID] report descriptor %u bytes:\r\n",
-                                  pending_descriptor_len);
+  int const header_len =
+      snprintf(line, sizeof(line), "[HID] report descriptor %u bytes:\r\n",
+               pending_descriptor_len);
   if (header_len > 0) {
-    JOYSTICK_CDC_WRITE(line, (uint32_t) header_len);
+    JOYSTICK_CDC_WRITE(line, (uint32_t)header_len);
     JOYSTICK_CDC_WRITE_FLUSH();
   }
 
   for (uint16_t offset = 0; offset < pending_descriptor_len; offset += 8) {
     const uint16_t count = pending_descriptor_len - offset > 8
-                             ? 8 : pending_descriptor_len - offset;
-    int used = snprintf(line, sizeof(line),
-                        "[HID] desc %03u-%03u:",
-                        offset, offset + count - 1);
+                               ? 8
+                               : pending_descriptor_len - offset;
+    int used = snprintf(line, sizeof(line), "[HID] desc %03u-%03u:", offset,
+                        offset + count - 1);
     for (uint16_t i = 0; i < count && used > 0; i++) {
-      int const written = snprintf(line + used, sizeof(line) - (size_t) used,
+      int const written = snprintf(line + used, sizeof(line) - (size_t)used,
                                    " %02X", pending_descriptor[offset + i]);
-      if (written < 0) break;
+      if (written < 0)
+        break;
       used += written;
     }
-    if (used > 0 && (size_t) used + 2 < sizeof(line)) {
+    if (used > 0 && (size_t)used + 2 < sizeof(line)) {
       line[used++] = '\r';
       line[used++] = '\n';
-      JOYSTICK_CDC_WRITE(line, (uint32_t) used);
+      JOYSTICK_CDC_WRITE(line, (uint32_t)used);
       JOYSTICK_CDC_WRITE_FLUSH();
     }
     sleep_ms(10);
@@ -101,43 +102,44 @@ void joystick_hid_dump_pending(void)
 
   pending_descriptor_dumps--;
   pending_descriptor_dump_ms = to_ms_since_boot(get_absolute_time()) + 5000;
-  if (!pending_descriptor_dumps) pending_descriptor_len = 0;
+  if (!pending_descriptor_dumps)
+    pending_descriptor_len = 0;
 }
 
-bool joystick_hid_descriptor_dump_active(void)
-{
+bool joystick_hid_descriptor_dump_active(void) {
   return pending_descriptor_dumps != 0;
 }
 
-static const char* joystick_usage_name(uint8_t usage)
-{
+static const char *joystick_usage_name(uint8_t usage) {
   switch (usage) {
-    case HID_USAGE_DESKTOP_JOYSTICK: return "Joystick";
-    case HID_USAGE_DESKTOP_GAMEPAD: return "Gamepad";
-    case HID_USAGE_DESKTOP_MULTI_AXIS_CONTROLLER: return "Multi-axis controller";
-    default: return "Unknown";
+  case HID_USAGE_DESKTOP_JOYSTICK:
+    return "Joystick";
+  case HID_USAGE_DESKTOP_GAMEPAD:
+    return "Gamepad";
+  case HID_USAGE_DESKTOP_MULTI_AXIS_CONTROLLER:
+    return "Multi-axis controller";
+  default:
+    return "Unknown";
   }
 }
 
-static bool is_joystick_usage(uint8_t usage)
-{
+static bool is_joystick_usage(uint8_t usage) {
   return usage == HID_USAGE_DESKTOP_JOYSTICK ||
          usage == HID_USAGE_DESKTOP_GAMEPAD ||
          usage == HID_USAGE_DESKTOP_MULTI_AXIS_CONTROLLER;
 }
 
 bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
-                        uint8_t const* desc_report, uint16_t desc_len)
-{
+                        uint8_t const *desc_report, uint16_t desc_len) {
   if (instance >= CFG_TUH_HID) {
     return false;
   }
 
-  joystick_interfaces[instance] = (joystick_interface_t) { 0 };
+  joystick_interfaces[instance] = (joystick_interface_t){0};
   joystick_interfaces[instance].mounted = true;
   if (!desc_report || !desc_len) {
-    char const* const message =
-      "[HID] Report descriptor unavailable; raw reports will be logged\r\n";
+    char const *const message =
+        "[HID] Report descriptor unavailable; raw reports will be logged\r\n";
     JOYSTICK_CDC_WRITE_STR(message);
     JOYSTICK_CDC_WRITE_FLUSH();
     return false;
@@ -145,16 +147,17 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
 
 #if !USB_PACKET_CAPTURE_DEBUG
   pending_descriptor_len = desc_len > sizeof(pending_descriptor)
-                             ? sizeof(pending_descriptor) : desc_len;
-  memcpy((void *) pending_descriptor, desc_report, pending_descriptor_len);
+                               ? sizeof(pending_descriptor)
+                               : desc_len;
+  memcpy((void *)pending_descriptor, desc_report, pending_descriptor_len);
   pending_descriptor_dumps = 2;
   pending_descriptor_dump_ms = to_ms_since_boot(get_absolute_time()) + 5000;
 #endif
 
   tuh_hid_report_info_t report_info[8];
   uint8_t const report_count = tuh_hid_parse_report_descriptor(
-    report_info, sizeof(report_info) / sizeof(report_info[0]),
-    desc_report, desc_len);
+      report_info, sizeof(report_info) / sizeof(report_info[0]), desc_report,
+      desc_len);
   hid_descriptor_parse(desc_report, desc_len);
 
   uint8_t joystick_usage = 0;
@@ -169,19 +172,20 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
   if (!joystick_usage) {
     char message[112];
     int length = snprintf(message, sizeof(message),
-                          "[HID] Not classified as joystick; collections=%u, descriptor=%u bytes\r\n",
+                          "[HID] Not classified as joystick; collections=%u, "
+                          "descriptor=%u bytes\r\n",
                           report_count, desc_len);
     if (length > 0) {
-      JOYSTICK_CDC_WRITE(message, (uint32_t) length);
+      JOYSTICK_CDC_WRITE(message, (uint32_t)length);
       JOYSTICK_CDC_WRITE_FLUSH();
     }
 
     for (uint8_t i = 0; i < report_count; i++) {
-      int const usage_length = snprintf(message, sizeof(message),
-                                        "[HID] Usage page=0x%04x usage=0x%02x\r\n",
-                                        report_info[i].usage_page, report_info[i].usage);
+      int const usage_length = snprintf(
+          message, sizeof(message), "[HID] Usage page=0x%04x usage=0x%02x\r\n",
+          report_info[i].usage_page, report_info[i].usage);
       if (usage_length > 0) {
-        JOYSTICK_CDC_WRITE(message, (uint32_t) usage_length);
+        JOYSTICK_CDC_WRITE(message, (uint32_t)usage_length);
       }
     }
     JOYSTICK_CDC_WRITE_FLUSH();
@@ -191,29 +195,27 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
   joystick_interfaces[instance].is_joystick = true;
 
   char message[96];
-  int const length = snprintf(message, sizeof(message),
-                              "[%u:%u] %s HID detected, descriptor collections=%u\r\n",
-                              dev_addr, instance, joystick_usage_name(joystick_usage),
-                              report_count);
+  int const length = snprintf(
+      message, sizeof(message),
+      "[%u:%u] %s HID detected, descriptor collections=%u\r\n", dev_addr,
+      instance, joystick_usage_name(joystick_usage), report_count);
   if (length > 0) {
-    JOYSTICK_CDC_WRITE(message, (uint32_t) length);
+    JOYSTICK_CDC_WRITE(message, (uint32_t)length);
     JOYSTICK_CDC_WRITE_FLUSH();
   }
 
   return true;
 }
 
-void joystick_hid_unmount(uint8_t instance)
-{
+void joystick_hid_unmount(uint8_t instance) {
   if (instance < CFG_TUH_HID) {
-    joystick_interfaces[instance] = (joystick_interface_t) { 0 };
+    joystick_interfaces[instance] = (joystick_interface_t){0};
   }
 }
 
 void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
-                                 uint8_t const* report, uint16_t len)
-{
-  (void) dev_addr;
+                                 uint8_t const *report, uint16_t len) {
+  (void)dev_addr;
   if (instance >= CFG_TUH_HID || !joystick_interfaces[instance].mounted) {
     return;
   }
@@ -224,13 +226,15 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     uint16_t report_offset = 0;
     // 带 Report ID 时先跳过首字节，后续偏移都相对于 payload。
     if (x_usage.valid && x_usage.usage.report_id != 0 &&
-        report[0] == x_usage.usage.report_id) report_offset = 1;
+        report[0] == x_usage.usage.report_id)
+      report_offset = 1;
 
     uint8_t const *data = report + report_offset;
     uint16_t const data_len = len - report_offset;
     // 摇杆轴/方向输入沿用此前验证过的报告字节布局。
     // data[0] 是 X 轴（左右），data[1] 是 Y 轴（上下）；
-    // data[3]/data[4] 是附加轴 RZ/RX，data[5] 是 Hat（十字方向帽），不是普通按键。
+    // data[3]/data[4] 是附加轴 RZ/RX，data[5] 是
+    // Hat（十字方向帽），不是普通按键。
     normalized.x = data[0];
     normalized.y = data[1];
     normalized.rz = data[3];
@@ -239,58 +243,50 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
 
     // 普通按键从这里解析：按 descriptor 查找 Button 1 到 Button 16 的位位置。
     for (uint16_t button = 1; button <= 16; button++) {
-      hid_usage_lookup_t usage =
-        hid_descriptor_find_usage(0x00090000 | button);
+      hid_usage_lookup_t usage = hid_descriptor_find_usage(0x00090000 | button);
       if (usage.valid &&
           hid_descriptor_read_usage(data, data_len, &usage.usage)) {
         // Button 1 对应 bit 0，Button 16 对应 bit 15。
-        normalized.buttons |= (uint16_t) 1 << (button - 1);
+        normalized.buttons |= (uint16_t)1 << (button - 1);
       }
     }
     normalized.hat = normalized.hat == 0 || normalized.hat > 8
-                       ? GAMEPAD_HAT_CENTERED
-                       : normalized.hat;
+                         ? GAMEPAD_HAT_CENTERED
+                         : normalized.hat;
     // 只隐藏这些噪声状态的串口日志；报告仍会入队并发送给 device。
     bool const suppress_log =
-      normalized.rz == 0 && normalized.rx == 0 &&
-      normalized.hat == 0 && normalized.buttons == 0 &&
-      ((normalized.x == 0 &&
-        (normalized.y == 0x83 || normalized.y == 0x84 ||
-         normalized.y == 0x85)) ||
-       (normalized.x == 0x7F &&
-        (normalized.y == 0x7E || normalized.y == 0x7F ||
-         normalized.y == 0x80 || normalized.y == 0x81 ||
-         normalized.y == 0x82 || normalized.y == 0x83 ||
-         normalized.y == 0x84 || normalized.y == 0x85 ||
-         normalized.y == 0x87)));
+        normalized.rz == 0 && normalized.rx == 0 && normalized.hat == 0 &&
+        normalized.buttons == 0 &&
+        ((normalized.x == 0 && (normalized.y == 0x83 || normalized.y == 0x84 ||
+                                normalized.y == 0x85)) ||
+         (normalized.x == 0x7F &&
+          (normalized.y == 0x7E || normalized.y == 0x7F ||
+           normalized.y == 0x80 || normalized.y == 0x81 ||
+           normalized.y == 0x82 || normalized.y == 0x83 ||
+           normalized.y == 0x84 || normalized.y == 0x85 ||
+           normalized.y == 0x87)));
 
     pending_gamepad_report = normalized;
     __dmb();
     pending_gamepad_report_ready = true;
 
-    if (!suppress_log &&
-        (!last_logged_gamepad_report_valid ||
-         memcmp(&normalized, &last_logged_gamepad_report,
-                sizeof(normalized)) != 0)) {
+    if (!suppress_log && (!last_logged_gamepad_report_valid ||
+                          memcmp(&normalized, &last_logged_gamepad_report,
+                                 sizeof(normalized)) != 0)) {
       char message[96];
-      int const length = snprintf(message, sizeof(message),
-                                  "[joystick %u:%u] %02X %02X %02X %02X "
-                                  "%02X %02X %02X\r\n",
-                                  dev_addr, instance,
-                                  (uint8_t) normalized.x,
-                                  (uint8_t) normalized.y,
-                                  (uint8_t) normalized.rz,
-                                  (uint8_t) normalized.rx,
-                                  normalized.hat,
-                                  (uint8_t) normalized.buttons,
-                                  (uint8_t) (normalized.buttons >> 8));
+      int const length = snprintf(
+          message, sizeof(message),
+          "[joystick %u:%u] %02X %02X %02X %02X "
+          "%02X %02X %02X\r\n",
+          dev_addr, instance, (uint8_t)normalized.x, (uint8_t)normalized.y,
+          (uint8_t)normalized.rz, (uint8_t)normalized.rx, normalized.hat,
+          (uint8_t)normalized.buttons, (uint8_t)(normalized.buttons >> 8));
       if (length > 0) {
-        JOYSTICK_CDC_WRITE(message, (uint32_t) length);
+        JOYSTICK_CDC_WRITE(message, (uint32_t)length);
         JOYSTICK_CDC_WRITE_FLUSH();
       }
       last_logged_gamepad_report = normalized;
       last_logged_gamepad_report_valid = true;
     }
   }
-
 }
