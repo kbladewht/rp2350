@@ -4,7 +4,7 @@ set -euo pipefail
 
 # ./build_usb_device40.sh --flash
 # ./build_usb_device40.sh --flash --timeout 60
-
+#  ./build_usb_device40.sh --clean --capture --flash
 # ./build_usb_device40.sh --clean
 # ./build_usb_device40.sh --flash
 

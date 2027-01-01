@@ -2,7 +2,6 @@
 #include <string.h>
 
 #include "hardware/sync.h"
-#include "pico/time.h"
 #include "tusb.h"
 
 #include "joystick_hid.h"
@@ -20,7 +19,6 @@
 typedef struct {
   bool mounted;
   bool is_joystick;
-  uint32_t last_report_log_ms;
 } joystick_interface_t;
 
 static joystick_interface_t joystick_interfaces[CFG_TUH_HID];
@@ -39,6 +37,8 @@ static_assert(sizeof(gamepad_passthrough_report_t) == 8,
 
 static gamepad_passthrough_report_t pending_gamepad_report;
 static volatile bool pending_gamepad_report_ready;
+static gamepad_passthrough_report_t last_logged_gamepad_report;
+static bool last_logged_gamepad_report_valid;
 
 void joystick_hid_task(void)
 {
@@ -174,6 +174,7 @@ void joystick_hid_unmount(uint8_t instance)
 void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
                                  uint8_t const* report, uint16_t len)
 {
+  (void) dev_addr;
   if (instance >= CFG_TUH_HID || !joystick_interfaces[instance].mounted) {
     return;
   }
@@ -184,37 +185,37 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     normalized.hat = normalized.hat == 0 || normalized.hat > 8
                        ? GAMEPAD_HAT_CENTERED
                        : normalized.hat;
+    /* Source physical buttons 5/6 appear in source bits 0/1. Move them to
+       HID buttons 5/6 (bit 4/5), not HID buttons 1/2. */
+    normalized.buttons = (normalized.buttons & ~(uint16_t) 0x003fu) |
+                         ((normalized.buttons & 0x0003u) << 4);
     pending_gamepad_report = normalized;
     __dmb();
     pending_gamepad_report_ready = true;
-  }
 
-  uint32_t const now_ms = to_ms_since_boot(get_absolute_time());
-  if (now_ms - joystick_interfaces[instance].last_report_log_ms < 250) {
-    return;
-  }
-  joystick_interfaces[instance].last_report_log_ms = now_ms;
-
-  char message[256];
-  char const* const device_type = joystick_interfaces[instance].is_joystick
-                                    ? "joystick" : "HID";
-  int used = snprintf(message, sizeof(message), "[%s %u:%u] ",
-                      device_type, dev_addr, instance);
-  for (uint16_t i = 0; i < len && used > 0 &&
-       (size_t) used < sizeof(message) - 5; i++) {
-    int const written = snprintf(message + used, sizeof(message) - (size_t) used,
-                                 "%02X%s", report[i], i + 1 < len ? " " : "");
-    if (written < 0) {
-      return;
+    if (!last_logged_gamepad_report_valid ||
+        memcmp(&normalized, &last_logged_gamepad_report,
+               sizeof(normalized)) != 0) {
+      char message[96];
+      int const length = snprintf(message, sizeof(message),
+                                  "[joystick %u:%u] %02X %02X %02X %02X %02X "
+                                  "%02X %02X %02X\r\n",
+                                  dev_addr, instance,
+                                  (uint8_t) normalized.x,
+                                  (uint8_t) normalized.y,
+                                  (uint8_t) normalized.z,
+                                  (uint8_t) normalized.rz,
+                                  (uint8_t) normalized.rx,
+                                  normalized.hat,
+                                  (uint8_t) normalized.buttons,
+                                  (uint8_t) (normalized.buttons >> 8));
+      if (length > 0) {
+        JOYSTICK_CDC_WRITE(message, (uint32_t) length);
+        JOYSTICK_CDC_WRITE_FLUSH();
+      }
+      last_logged_gamepad_report = normalized;
+      last_logged_gamepad_report_valid = true;
     }
-    used += written;
-  }
-
-  if (used > 0 && (size_t) used + 2 < sizeof(message)) {
-    message[used++] = '\r';
-    message[used++] = '\n';
-    JOYSTICK_CDC_WRITE(message, (uint32_t) used);
-    JOYSTICK_CDC_WRITE_FLUSH();
   }
 
 }

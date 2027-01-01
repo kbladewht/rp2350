@@ -253,6 +253,12 @@ gamepad descriptor 也应使用对应的 Report ID 和 5 个轴、hat、16 个�
 native HID outbound report 与源设备 payload 保持一致：Report ID 75 后面发送
 8 字节 payload，不要再发送标准 11 字节 `hid_gamepad_report_t` 结构。
 
+串口中的高频 `[joystick 1:0]` 原始报告日志已关闭，保留 mount、heartbeat、
+device/host 状态和 HID descriptor 诊断，避免日志淹没实际问题。
+
+普通固件现改为只在 HID report 内容变化时打印一次 `[joystick 1:0]`
+日志，按键和轴变化时可见，持续相同的报告不再重复输出。
+
 最新修正固件会发送与源设备一致的 8 字节 HID report payload，并在末尾发送
 实际的 16 位按键位图；不要再把标准 11 字节结构的额外 3 字节发送给 Windows。
 
