@@ -31,15 +31,14 @@ static volatile uint8_t pending_descriptor_dumps;
 typedef struct {
   uint8_t x;
   uint8_t y;
-  uint8_t z;
   uint8_t rz;
   uint8_t rx;
   uint8_t hat;
   uint16_t buttons;
 } __attribute__((packed)) gamepad_passthrough_report_t;
 
-static_assert(sizeof(gamepad_passthrough_report_t) == 8,
-              "gamepad passthrough report must match the 7-byte native payload");
+static_assert(sizeof(gamepad_passthrough_report_t) == 7,
+              "gamepad passthrough report must match the native payload");
 
 static gamepad_passthrough_report_t pending_gamepad_report;
 static volatile bool pending_gamepad_report_ready;
@@ -55,7 +54,7 @@ void joystick_hid_task(void)
   gamepad_passthrough_report_t report;
   memcpy(&report, &pending_gamepad_report, sizeof(report));
   __dmb();
-  if (tud_hid_n_report(1, 0, &report, sizeof(report))) {
+  if (tud_hid_n_report(1, 75, &report, sizeof(report))) {
     pending_gamepad_report_ready = false;
   }
 }
@@ -221,7 +220,6 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     gamepad_passthrough_report_t normalized = {0};
     hid_usage_lookup_t x = hid_descriptor_find_usage(0x00010030);
     hid_usage_lookup_t y = hid_descriptor_find_usage(0x00010031);
-    hid_usage_lookup_t z = hid_descriptor_find_usage(0x00010032);
     hid_usage_lookup_t rz = hid_descriptor_find_usage(0x00010035);
     hid_usage_lookup_t rx = hid_descriptor_find_usage(0x00010033);
     hid_usage_lookup_t hat = hid_descriptor_find_usage(0x00010039);
@@ -233,8 +231,6 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
       report + report_offset, len - report_offset, &x.usage);
     if (y.valid) normalized.y = (uint8_t) hid_descriptor_read_usage(
       report + report_offset, len - report_offset, &y.usage);
-    if (z.valid) normalized.z = (uint8_t) hid_descriptor_read_usage(
-      report + report_offset, len - report_offset, &z.usage);
     if (rz.valid) normalized.rz = (uint8_t) hid_descriptor_read_usage(
       report + report_offset, len - report_offset, &rz.usage);
     if (rx.valid) normalized.rx = (uint8_t) hid_descriptor_read_usage(
