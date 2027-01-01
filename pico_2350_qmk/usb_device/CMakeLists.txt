@@ -22,6 +22,7 @@ endif()
 target_sources(${target_name} PRIVATE
   "${host_source_dir}/host_hid_to_device_cdc.c"
   "${host_source_dir}/joystick_hid.c"
+  "${host_source_dir}/hid_descriptor_parser.c"
   "${host_source_dir}/rgb_led.c"
   "${host_source_dir}/usb_descriptors.c"
   "${pio_usb_dcd}"

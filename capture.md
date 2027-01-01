@@ -353,6 +353,12 @@ descriptor：无 Report ID、5轴、1字节 hat（含 padding）、12按钮、8�
 
 ## 注意事项
 
+- 当前源码已引入精简版 HID descriptor parser，按完整 descriptor 的
+  Usage、Report Size、Report Count、Logical Min/Max、Report ID 和 bit offset
+  解析 source report，不再固定读取前 8 字节的固定位置。
+- 该 parser 只负责最小化 joystick/gamepad usage 映射；复杂 expression、
+  mapping UI、relative 累积等能力仍未移植。
+
 - PIO-USB host 的报告处理没有按“只有前 8 字节有效”过滤：只要收到报告，
   `joystick_hid_process_report()` 就会把全部可用字节交给映射逻辑。
 - 原始 host HID 报告不会被裁掉为只有前 8 字节；超过 8 字节时也不会丢弃

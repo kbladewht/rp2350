@@ -6,6 +6,7 @@
 #include "tusb.h"
 
 #include "joystick_hid.h"
+#include "hid_descriptor_parser.h"
 
 #if USB_PACKET_CAPTURE_DEBUG
 #define JOYSTICK_CDC_WRITE(...) ((void) 0)
@@ -30,13 +31,14 @@ static volatile uint8_t pending_descriptor_dumps;
 typedef struct {
   uint8_t x;
   uint8_t y;
+  uint8_t z;
   uint8_t rz;
   uint8_t rx;
   uint8_t hat;
   uint16_t buttons;
 } __attribute__((packed)) gamepad_passthrough_report_t;
 
-static_assert(sizeof(gamepad_passthrough_report_t) == 7,
+static_assert(sizeof(gamepad_passthrough_report_t) == 8,
               "gamepad passthrough report must match the 7-byte native payload");
 
 static gamepad_passthrough_report_t pending_gamepad_report;
@@ -53,7 +55,7 @@ void joystick_hid_task(void)
   gamepad_passthrough_report_t report;
   memcpy(&report, &pending_gamepad_report, sizeof(report));
   __dmb();
-  if (tud_hid_n_report(1, 75, &report, sizeof(report))) {
+  if (tud_hid_n_report(1, 0, &report, sizeof(report))) {
     pending_gamepad_report_ready = false;
   }
 }
@@ -75,9 +77,9 @@ void joystick_hid_dump_pending(void)
     JOYSTICK_CDC_WRITE_FLUSH();
   }
 
-  for (uint16_t offset = 0; offset < pending_descriptor_len; offset += 16) {
-    const uint16_t count = pending_descriptor_len - offset > 16
-                             ? 16 : pending_descriptor_len - offset;
+  for (uint16_t offset = 0; offset < pending_descriptor_len; offset += 8) {
+    const uint16_t count = pending_descriptor_len - offset > 8
+                             ? 8 : pending_descriptor_len - offset;
     int used = snprintf(line, sizeof(line),
                         "[HID] desc %03u-%03u:",
                         offset, offset + count - 1);
@@ -152,6 +154,7 @@ bool joystick_hid_mount(uint8_t dev_addr, uint8_t instance,
   uint8_t const report_count = tuh_hid_parse_report_descriptor(
     report_info, sizeof(report_info) / sizeof(report_info[0]),
     desc_report, desc_len);
+  hid_descriptor_parse(desc_report, desc_len);
 
   uint8_t joystick_usage = 0;
   for (uint8_t i = 0; i < report_count; i++) {
@@ -216,13 +219,38 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
 
   if (len >= 8) {
     gamepad_passthrough_report_t normalized = {0};
-    normalized.x = report[0];
-    normalized.y = report[1];
-    normalized.rz = report[3];
-    normalized.rx = report[4];
-    normalized.hat = report[5];
-    normalized.buttons = (uint16_t) report[6] |
-                         ((uint16_t) report[7] << 8);
+    hid_usage_lookup_t x = hid_descriptor_find_usage(0x00010030);
+    hid_usage_lookup_t y = hid_descriptor_find_usage(0x00010031);
+    hid_usage_lookup_t z = hid_descriptor_find_usage(0x00010032);
+    hid_usage_lookup_t rz = hid_descriptor_find_usage(0x00010035);
+    hid_usage_lookup_t rx = hid_descriptor_find_usage(0x00010033);
+    hid_usage_lookup_t hat = hid_descriptor_find_usage(0x00010039);
+    uint16_t report_offset = 0;
+    if (len > 0 && x.valid && x.usage.report_id != 0 &&
+        report[0] == x.usage.report_id) report_offset = 1;
+
+    if (x.valid) normalized.x = (uint8_t) hid_descriptor_read_usage(
+      report + report_offset, len - report_offset, &x.usage);
+    if (y.valid) normalized.y = (uint8_t) hid_descriptor_read_usage(
+      report + report_offset, len - report_offset, &y.usage);
+    if (z.valid) normalized.z = (uint8_t) hid_descriptor_read_usage(
+      report + report_offset, len - report_offset, &z.usage);
+    if (rz.valid) normalized.rz = (uint8_t) hid_descriptor_read_usage(
+      report + report_offset, len - report_offset, &rz.usage);
+    if (rx.valid) normalized.rx = (uint8_t) hid_descriptor_read_usage(
+      report + report_offset, len - report_offset, &rx.usage);
+    if (hat.valid) normalized.hat = (uint8_t) hid_descriptor_read_usage(
+      report + report_offset, len - report_offset, &hat.usage);
+
+    for (uint16_t button = 1; button <= 16; button++) {
+      hid_usage_lookup_t usage =
+        hid_descriptor_find_usage(0x00090000 | button);
+      if (usage.valid &&
+          hid_descriptor_read_usage(report + report_offset,
+                                    len - report_offset, &usage.usage)) {
+        normalized.buttons |= (uint16_t) 1 << (button - 1);
+      }
+    }
     normalized.hat = normalized.hat == 0 || normalized.hat > 8
                        ? GAMEPAD_HAT_CENTERED
                        : normalized.hat;
