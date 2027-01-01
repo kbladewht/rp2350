@@ -15,6 +15,9 @@
 
 raw 捕获固件使用 `USB_PACKET_CAPTURE_DEBUG=ON` 构建，不是普通串口日志模式。
 
+抓包页面默认只保留有效的 Token/Data/Handshake packet；SOF 和带有 CRC、
+PID、长度或 stuffing 诊断的异常候选不会进入 packet 列表，减少无用波形。
+
 ## 环境
 
 在仓库根目录下使用 UCRT64/MSYS2：
@@ -290,7 +293,9 @@ RESET；重新枚举后应出现新的 `PID_400A&MI_03` gamepad。
   的 report descriptor 和实际报告字节为准。
 
 抓包按物理 5、6 的结果是按钮位图 `C000`，对应源设备按钮位 15/16。
-保持原始 HID 位图：源位 15/16 显示为 HID 按钮 15/16，不改成 HID 按钮 1/2。
+源设备 descriptor 的普通按钮字段只有 12 个。报告中的高位 C0 属于
+vendor/剩余字段，不属于 HID 按钮，native HID 按钮位图限制为低 12 位。
+因此不会再把 C0 显示为 HID 按钮 15/16。
 
 物理 1/2 在抓包中没有产生新的报告位变化，不能由固件凭空生成；
 只有源设备实际发送对应按钮位时才能透传。
@@ -313,6 +318,35 @@ device/host 状态和 HID descriptor 诊断，避免日志淹没实际问题。
 
 普通固件现改为只在 HID report 内容变化时打印一次 `[joystick 1:0]`
 日志，按键和轴变化时可见，持续相同的报告不再重复输出。
+
+普通固件会缓存 HID report descriptor，并在 mount 后延迟约 5 秒重放一次，
+串口晚打开时也能看到完整的 `[HID] report descriptor <N> bytes: ...` 行。
+
+descriptor 重放使用整行输出并屏蔽同一时间段的 heartbeat/HOST 日志，
+避免 CDC TX 缓冲和其他日志把长行截断。
+
+最新 descriptor 输出改为固定 16字节一行，例如：
+
+```text
+[HID] report descriptor 101 bytes:
+[HID] desc 000-015: ...
+[HID] desc 016-031: ...
+```
+
+若重新烧录后 native HID 显示“无法启动（Code 10）”，不要继续增加
+descriptor 字段或调整按钮位；应先恢复与源设备 report 格式一致的最小
+descriptor：无 Report ID、5轴、1字节 hat（含 padding）、12按钮、8字节报告。
+
+每行独立 flush，可通过行号拼接完整 descriptor；不要把两个重复的整行
+直接拼接成 202 字节。
+
+最新普通 UF2 使用固定宽度行输出：
+
+```text
+[HID] report descriptor 101 bytes:
+[HID] desc 000-015: ...
+...
+```
 
 最新修正固件会发送与源设备一致的 8 字节 HID report payload，并在末尾发送
 实际的 16 位按键位图；不要再把标准 11 字节结构的额外 3 字节发送给 Windows。

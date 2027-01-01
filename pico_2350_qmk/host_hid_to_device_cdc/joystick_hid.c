@@ -37,7 +37,7 @@ typedef struct {
 } __attribute__((packed)) gamepad_passthrough_report_t;
 
 static_assert(sizeof(gamepad_passthrough_report_t) == 7,
-              "gamepad passthrough report must match mapped payload");
+              "gamepad passthrough report must match the 7-byte native payload");
 
 static gamepad_passthrough_report_t pending_gamepad_report;
 static volatile bool pending_gamepad_report_ready;
@@ -66,33 +66,44 @@ void joystick_hid_dump_pending(void)
     return;
   }
 
-  char header[64];
-  int const header_len = snprintf(header, sizeof(header),
-                                  "[HID] report descriptor %u bytes:",
+  char line[96];
+  int const header_len = snprintf(line, sizeof(line),
+                                  "[HID] report descriptor %u bytes:\r\n",
                                   pending_descriptor_len);
   if (header_len > 0) {
-    JOYSTICK_CDC_WRITE(header, (uint32_t) header_len);
+    JOYSTICK_CDC_WRITE(line, (uint32_t) header_len);
+    JOYSTICK_CDC_WRITE_FLUSH();
   }
 
-  char bytes[96];
-  size_t used = 0;
-  for (uint16_t i = 0; i < pending_descriptor_len; i++) {
-    int const written = snprintf(bytes + used, sizeof(bytes) - used,
-                                 " %02X", pending_descriptor[i]);
-    if (written < 0) break;
-    used += (size_t) written;
-    if (used >= sizeof(bytes) - 4 ||
-        i + 1 == pending_descriptor_len) {
-      JOYSTICK_CDC_WRITE(bytes, (uint32_t) used);
-      used = 0;
+  for (uint16_t offset = 0; offset < pending_descriptor_len; offset += 16) {
+    const uint16_t count = pending_descriptor_len - offset > 16
+                             ? 16 : pending_descriptor_len - offset;
+    int used = snprintf(line, sizeof(line),
+                        "[HID] desc %03u-%03u:",
+                        offset, offset + count - 1);
+    for (uint16_t i = 0; i < count && used > 0; i++) {
+      int const written = snprintf(line + used, sizeof(line) - (size_t) used,
+                                   " %02X", pending_descriptor[offset + i]);
+      if (written < 0) break;
+      used += written;
     }
+    if (used > 0 && (size_t) used + 2 < sizeof(line)) {
+      line[used++] = '\r';
+      line[used++] = '\n';
+      JOYSTICK_CDC_WRITE(line, (uint32_t) used);
+      JOYSTICK_CDC_WRITE_FLUSH();
+    }
+    sleep_ms(10);
   }
-  JOYSTICK_CDC_WRITE_STR("\r\n");
-  JOYSTICK_CDC_WRITE_FLUSH();
 
   pending_descriptor_dumps--;
   pending_descriptor_dump_ms = to_ms_since_boot(get_absolute_time()) + 5000;
   if (!pending_descriptor_dumps) pending_descriptor_len = 0;
+}
+
+bool joystick_hid_descriptor_dump_active(void)
+{
+  return pending_descriptor_dumps != 0;
 }
 
 static const char* joystick_usage_name(uint8_t usage)
@@ -212,6 +223,7 @@ void joystick_hid_process_report(uint8_t dev_addr, uint8_t instance,
     normalized.hat = report[5];
     normalized.buttons = (uint16_t) report[6] |
                          ((uint16_t) report[7] << 8);
+    normalized.buttons &= ~(uint16_t) (GAMEPAD_BUTTON_14 | GAMEPAD_BUTTON_15);
     normalized.hat = normalized.hat == 0 || normalized.hat > 8
                        ? GAMEPAD_HAT_CENTERED
                        : normalized.hat;

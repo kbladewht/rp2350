@@ -176,7 +176,8 @@ void core1_main() {
       }
     }
 
-    if (tud_cdc_n_ready(0) && now_ms - last_heartbeat_ms >= 2000) {
+    if (!joystick_hid_descriptor_dump_active() &&
+        tud_cdc_n_ready(0) && now_ms - last_heartbeat_ms >= 2000) {
       last_heartbeat_ms = now_ms;
       char heartbeat_message[48];
       snprintf(heartbeat_message, sizeof(heartbeat_message),
@@ -186,7 +187,8 @@ void core1_main() {
       PICO_CDC_WRITE_FLUSH();
     }
 
-    if (tud_cdc_n_ready(0) && now_ms - last_host_status_ms >= 2000) {
+    if (!joystick_hid_descriptor_dump_active() &&
+        tud_cdc_n_ready(0) && now_ms - last_host_status_ms >= 2000) {
       last_host_status_ms = now_ms;
       uint8_t const hid_count = tuh_hid_instance_count(1);
       uint8_t const protocol = hid_count ? tuh_hid_interface_protocol(1, 0) : 0xff;

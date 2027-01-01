@@ -170,6 +170,11 @@ function showCapture(data,snapshot){
   let decoderError=null;
   try{decoded=decodeCapture(data,{speed:captureSpeed,sampleRateHz:snapshot.rate});}
   catch(error){decoded=[];decoderError={name:error?.name??'Error',message:error?.message??String(error),stack:error?.stack??null};}
+  decoded=decoded.filter(packet=>{
+    if(packet.name==='SOF')return false;
+    if(packet.errors.length)return false;
+    return packet.type==='Token'||packet.type==='Data'||packet.type==='Handshake';
+  });
   const hasDiagnostics=!!decoderError||decoded.some(packet=>packet.errors.length);
   const captureRecord={
     savedAt:new Date().toISOString(),
